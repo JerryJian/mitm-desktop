@@ -1,0 +1,82 @@
+/* Keep the dense desktop layout readable on standard-density displays. */
+.capture-modes { display: flex; gap: 13px; padding-right: 8px; }
+.capture-mode-switch { display: inline-flex; gap: 7px; font-size: 11px; white-space: nowrap; color: #6b816e; }
+.switch-track { display: block; position: relative; width: 27px; height: 16px; border-radius: 10px; background: #d6dfd6; transition: background .15s; }
+.switch-track i { position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #203a2422; transition: left .15s; }
+.switch-track.checked { background: #5d966f; }
+.switch-track.checked i { left: 14px; }
+.capture-options { border: 1px solid #e0e8d8; border-radius: 7px; padding: 0 14px; margin: 19px 0; }
+.mode-option { padding: 15px 0; }
+.mode-option + .mode-option { border-top: 1px solid #e8eee2; }
+.mode-option p { font-size: 10px; color: #94a189; line-height: 1.8; margin-top: 8px; }
+.capture-options .field-label { margin-top: 3px; }
+.capture-options small { font-size: 10px; line-height: 1.8; color: #9aa68e; }
+.toolbar-right .proxy-pill > span:nth-child(2) { max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1280px) {
+  .capture-modes { gap: 9px; padding-right: 0; }
+  .capture-mode-switch { font-size: 10px; gap: 5px; }
+  .toolbar-right .proxy-pill { display: none; }
+  .toolbar-left .tool-button { padding: 7px 5px; }
+}
+.app-menu { font-size: 12px; color: #68796d; }
+.tool-button, .capture-button { font-size: 12px; }
+.workspace-label { font-size: 10px; }
+.sidebar-item { font-size: 12px; }
+.host-heading { font-size: 10px; }
+.host-name { font-size: 11px; color: #627d6b; }
+.host-paths button { font-size: 11px; color: #819488; }
+.session-tab { font-size: 11px; }
+.demo-banner, .demo-banner button { font-size: 10px; color: #7f8e69; }
+.breadcrumb { font-size: 10px; color: #8f9d92; }
+.traffic-heading h1 { font-size: 24px; }
+.traffic-heading p { font-size: 11px; color: #89998d; }
+.stat > span:first-child { font-size: 10px; color: #889b88; }
+.stat > div { font-size: 28px; }
+.stat small, .stat-detail { font-size: 9px; }
+.view-switch button { font-size: 11px; }
+.list-control-actions { font-size: 10px; }
+.search-input input { font-size: 11px; }
+.search-input input::placeholder { color: #98a490; }
+.filter-row > button { font-size: 10px; color: #8e9d83; }
+.flow-table th { font-size: 10px; color: #8a9a7f; }
+.flow-table td { height: 55px; }
+.flow-table .number-col { font-size: 10px; }
+.request-name > div > span { font-size: 11px; color: #5d7952; }
+.request-name small { font-size: 10px; color: #94a28a; }
+.method { font-size: 9px; }
+.status-code { font-size: 10px; color: #648c5c; }
+.content-type { font-size: 9px; }
+.numeric { font-size: 10px; color: #8d9c80 !important; }
+.list-footer { font-size: 9px; }
+.inspector-heading > span { font-size: 11px; color: #718768; }
+.request-meta { font-size: 9px; }
+.url-text { font-size: 12px; color: #617a54; }
+.status-text { font-size: 10px; color: #72955f; }
+.url-actions .text-button { font-size: 9px; }
+.detail-tabs button { font-size: 11px; }
+.message-switch button { font-size: 12px; }
+.format-switch button { font-size: 9px; }
+.body-toolbar > div:last-child > span { font-size: 9px; }
+.code-line, .code-line code { font-size: 11px; }
+.code-line { line-height: 22px; min-height: 22px; color: #8f9d7c; }
+.line-number { font-size: 10px; color: #b0bea0; }
+.syntax-key { color: #6b8454; }
+.syntax-string { color: #998d56; }
+.syntax-number { color: #aa8861; }
+.body-footer { font-size: 9px; }
+.header-entry > span { font-size: 11px; color: #738f5e; }
+.header-entry > code { font-size: 11px; color: #8a9d76; }
+.overview-row { font-size: 11px; }
+.overview-row > code { font-size: 10px; }
+.timing-row > div:first-child { font-size: 11px; }
+.statusbar, .statusbar button { font-size: 9px; }
+@media (max-width: 1280px) {
+  .host-name { font-size: 10px; }
+  .workspace-label { font-size: 9px; gap: 5px; }
+  .stat > div { font-size: 25px; }
+  .stat small { font-size: 8px; }
+  .request-name > div > span { font-size: 10px; }
+  .request-name small { font-size: 9px; }
+  .numeric { font-size: 9px; }
+  .list-footer > span:last-child { font-size: 8px; }
+}

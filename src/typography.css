@@ -1,0 +1,289 @@
+/* A desktop-wide floor of 14 CSS px = 10.5 pt, including metadata and badges.
+   Keep this after density/media-query styles so smaller windows retain the floor. */
+:root { --font-size-min: 14px; }
+
+:root,
+kbd,
+.text-button,
+.primary, .secondary,
+.small,
+.brand i,
+.app-menu,
+.powered, .powered b,
+.avatar,
+.capture-button, .capture-button kbd,
+.tool-button,
+.proxy-pill,
+.workspace-label, .workspace-label > span,
+.sidebar-item, .sidebar-item b, .sidebar-item b.error-count,
+.host-heading, .host-heading > span:nth-child(2),
+.host-name, .host-name b,
+.host-paths button,
+.no-hosts,
+.sequence-item, .sequence-item > span, .sequence-item code, .sequence-item small,
+.engine-card strong, .engine-card span:not(.tiny-dot),
+.sidebar-help,
+.session-tab,
+.demo-tag,
+.session-bar-right, .session-bar-right .text-button,
+.demo-banner, .demo-banner button,
+.breadcrumb,
+.activity-label,
+.traffic-heading p,
+.stat > span:first-child, .stat small, .stat-detail,
+.view-switch button,
+.list-control-actions,
+.search-input input, .search-input kbd,
+.filter-row > button, .filter-row > button > span, .filter-row > button.reset-filter,
+.flow-table, .flow-table th, .flow-table .number-col,
+.time-col button,
+.request-name > div > span, .request-name small,
+.method, .status-code, .content-type, .numeric, .pending-dot,
+.list-footer, .list-footer > span:last-child,
+.inspector-heading > span,
+.request-meta, .request-meta .method,
+.protocol,
+.url-text,
+.status-text,
+.url-actions .text-button,
+.message-switch button, .message-switch button > span,
+.detail-tabs button, .detail-tabs button span,
+.format-switch button,
+.body-toolbar > div:last-child > span,
+.body-code, .body-code pre,
+.code-line, .code-line code, .line-number,
+.body-footer,
+.body-empty, .inspector-empty, .inspector-empty h3, .inspector-empty p,
+.section-label,
+.overview-row, .overview-row > code,
+.section-title,
+.header-entry > span, .header-entry > code,
+.muted-note,
+.timing-total > span,
+.timing-row > div:first-child, .timing-row code,
+.eyebrow,
+.empty-state > p, .empty-state > .primary, .empty-state > .text-button,
+.empty-features,
+.no-results h3, .no-results p, .no-results .text-button,
+.statusbar, .statusbar button,
+.log-panel > div, .log-panel pre,
+.toast,
+.modal > p,
+.field-label, .field-label input,
+.notice, .notice code,
+.modal-actions button,
+.guide-steps li::before, .guide-steps b, .guide-steps span, .guide-steps code,
+.connection-address > span,
+.command-block code,
+.certificate-button,
+.capture-mode-switch,
+.mode-option p,
+.capture-options small {
+  font-size: var(--font-size-min) !important;
+}
+
+/* Compact workstation layout: preserve text size, reduce unused space. */
+body { line-height: 1.4; color: #29342e; background: #f4f5f4; }
+button, input, .search-input, .primary, .secondary, .view-switch,
+.proxy-pill, .capture-button, .sidebar-item, .method, .modal,
+.capture-options, .notice, .connection-address { border-radius: 2px; box-shadow: none; }
+.app-header { height: 40px; min-height: 40px; padding: 0 12px; gap: 26px; background: #f1f3f1; }
+.brand { font-size: 16px; white-space: nowrap; gap: 7px; }
+.brand-mark { width: 25px; height: 25px; border-radius: 3px; box-shadow: none; }
+.brand-mark svg { width: 19px; height: 19px; }
+.brand i, .powered, .avatar { display: none; }
+.app-menu { gap: 20px; color: #3f5046; }
+.header-right { gap: 8px; }
+.toolbar { height: auto; min-height: 44px; padding: 5px 10px; flex-wrap: wrap; gap: 6px 12px; background: #fafbfa; }
+.toolbar-left, .toolbar-right { min-width: 0; flex-wrap: wrap; gap: 6px; }
+.capture-button { height: 30px; background: #39754d; }
+.capture-button kbd { padding-left: 6px; }
+.tool-button { min-height: 28px; padding: 4px 8px; }
+.toolbar-right .proxy-pill > span:nth-child(2) { max-width: 160px; }
+.capture-modes { gap: 12px; }
+.capture-mode-switch { gap: 6px; min-height: 26px; }
+.switch-track { width: 29px; height: 18px; }
+.switch-track i { width: 12px; height: 12px; }
+.switch-track.checked i { left: 14px; }
+.sidebar { width: 230px; min-width: 200px; padding: 9px 7px 0; background: #f5f6f5; }
+.workspace-label { margin-bottom: 7px; padding: 0 7px; gap: 8px; flex-wrap: wrap; letter-spacing: 0; }
+.workspace-label > span { display: none; }
+.sidebar-item { height: 30px; min-height: 30px; padding: 0 8px; margin: 1px 0; gap: 8px; }
+.sidebar-divider { margin: 9px 7px; }
+.host-heading { height: 26px; min-height: 26px; margin-bottom: 4px; letter-spacing: 0; padding: 0 7px; }
+.host-row { min-height: 28px; margin: 0; }
+.host-name { height: 28px; min-height: 28px; }
+.host-paths { padding-bottom: 0; }
+.host-paths button { min-height: 26px; padding: 2px 0; }
+.sidebar-bottom { display: none; }
+.sequence-item { padding: 5px 8px; gap: 4px 8px; }
+.session-bar { height: 32px; }
+.session-tab { min-width: 190px; padding: 0 12px; }
+.demo-banner { height: auto; min-height: 28px; padding: 3px 10px; flex-wrap: wrap; background: #f1f3ea; }
+.traffic-panel {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+}
+.traffic-heading { grid-column: 1 / -1; grid-row: 1; padding: 4px 10px; min-height: 34px; align-items: center; }
+.traffic-heading > div { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.traffic-heading > .icon-button { margin-top: 0; }
+.traffic-heading h1 { font-size: 16px; font-weight: 600; }
+.breadcrumb { margin: 0; }
+.activity-label { padding: 1px 5px; background: none; border: 0; }
+.stats-row { display: none; }
+.list-controls { grid-column: 2; grid-row: 2; padding: 3px 10px 3px 4px; gap: 8px; }
+.view-switch { padding: 1px; background: #f1f3f1; }
+.view-switch button { padding: 4px 7px; box-shadow: none !important; gap: 4px; }
+.list-control-actions { gap: 5px; }
+.search-row { grid-column: 1; grid-row: 2; padding: 3px 4px 3px 10px; align-self: center; }
+.search-input { height: 30px; min-height: 30px; padding: 0 7px; background: #fff; }
+.search-input input { height: 28px; min-height: 28px; }
+.filter-row { grid-column: 1 / -1; grid-row: 3; min-height: 33px; padding: 1px 10px; flex-wrap: wrap; gap: 3px 16px; }
+.filter-row > button { height: 27px; min-height: 27px; }
+.request-list { grid-column: 1 / -1; grid-row: 4; }
+.flow-table { min-width: 790px; }
+.flow-table thead { height: 30px; background: #ecefec; color: #465a49; }
+.flow-table td { height: 30px; line-height: 20px; border-bottom-color: #e6eae5; }
+.flow-table .number-col { width: 39px; padding-left: 6px; }
+.method-col { width: 72px; }
+.status-col { width: 66px; }
+.type-col { width: 65px; }
+.size-col { width: 83px; }
+.time-col { width: 85px; }
+.request-name > div { display: inline-flex; max-width: 65%; vertical-align: middle; }
+.request-name small { display: inline-block; max-width: 35%; padding-left: 10px; margin: 0; vertical-align: middle; }
+.method { padding: 1px 3px; background: none; }
+.status-code { gap: 3px; }
+.flow-table tbody tr.selected { background: #dfece0; }
+.list-footer { grid-column: 1 / -1; grid-row: 5; height: auto; min-height: 28px; padding: 3px 10px; flex-wrap: wrap; gap: 2px 12px; }
+.list-footer > span { white-space: normal; flex-wrap: wrap; }
+.workspace-content { display: grid; }
+.upstream-route { display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 27px; padding: 3px 10px; border-bottom: 1px solid #dfe6dd; background: #f4f7f2; color: #516650; }
+.upstream-route button { margin-left: auto; }
+.traffic-panel { overflow: hidden; }
+.resize-handle { width: 5px; background: #e4eae3; user-select: none; }
+.resize-handle::after { left: 0; right: 0; }
+.resize-handle:hover, .resize-handle:focus-visible { background: #8ca58e; }
+.inspector { width: auto; min-width: 0; max-width: none; background: #fff; }
+.inspector-heading { height: 32px; padding: 0 10px; background: #f4f6f3; }
+.inspector-url { padding: 7px 10px; }
+.request-meta, .url-actions { flex-wrap: wrap; gap: 6px; }
+.url-text { margin-top: 4px; line-height: 1.45; }
+.url-actions { margin-top: 5px; }
+.message-switch { padding: 4px 8px 0; }
+.message-switch button { padding: 6px 0; border-radius: 2px 2px 0 0; }
+.detail-tabs { gap: 20px; height: 34px; min-height: 34px; padding: 0 10px; }
+.detail-tabs button { height: 34px; }
+.body-toolbar { height: 34px; min-height: 34px; padding: 0 8px; }
+.format-switch button { padding: 2px 6px; }
+.body-code { padding: 7px 0; background: #fff; }
+.code-line { min-height: 21px; line-height: 21px; }
+.line-number { min-width: 39px; background: #fff; }
+.body-code pre { padding: 0 10px; line-height: 1.5; }
+.body-footer { padding: 4px 10px; gap: 6px; flex-wrap: wrap; background: #f6f8f4; }
+.section-label { margin-bottom: 10px; letter-spacing: .3px; }
+.section-title { letter-spacing: .2px; margin-bottom: 3px; }
+.headers-view, .overview, .timing-view { padding: 10px; }
+.header-entry { padding: 8px 0; gap: 3px; }
+.overview-row { padding: 7px 0; gap: 8px; }
+.overview-row > span { min-width: 74px; }
+.empty-state { height: auto; min-height: 100%; padding: 20px; background: none; gap: 12px; }
+.empty-state h2 { font-size: 16px; color: #4a6150; }
+.empty-state > p { margin: 0; color: #627466; }
+.empty-state > .primary, .empty-state > .text-button { margin: 0; }
+.empty-state .primary { min-height: 32px; padding: 5px 12px; background: #39754d; }
+.statusbar { min-height: 28px; height: auto; padding: 3px 10px; flex-wrap: wrap; }
+.statusbar > span { flex-wrap: wrap; white-space: normal; }
+.log-panel { min-height: 160px; }
+.modal { width: 560px; padding: 18px 22px; line-height: 1.5; }
+.modal-backdrop { backdrop-filter: none; }
+.modal-heading { margin-bottom: 12px; }
+.modal-icon { width: 30px; height: 30px; border-radius: 2px; }
+.modal h2 { font-size: 18px; }
+.modal > p, .guide-steps span, .notice { line-height: 1.65; }
+.field-label { margin: 12px 0; gap: 6px; }
+.capture-options { margin: 12px 0; }
+.mode-option { padding: 10px 0; }
+.modal-actions { flex-wrap: wrap; margin-top: 16px; }
+.primary, .secondary { padding: 7px 12px; }
+.guide-steps { margin: 14px 0; }
+.guide-steps li { margin-bottom: 12px; }
+.command-block code { white-space: normal; }
+.connection-address { margin: 12px 0; padding: 10px 12px; }
+.connection-address code { overflow-wrap: anywhere; min-width: 0; font-size: 18px; }
+.field-label textarea, .native-options input, .native-options select, .native-options textarea {
+  font: inherit; font-size: var(--font-size-min); color: #344c3b; border: 1px solid #ced8cd; border-radius: 2px; background: #fff; padding: 5px 7px; min-width: 0;
+}
+.field-label textarea { resize: vertical; }
+.field-label small { font-size: var(--font-size-min); line-height: 1.5; color: #627466; }
+.settings-tabs { display: flex; gap: 16px; border-bottom: 1px solid #dce3da; margin: 12px 0; }
+.settings-tabs button { padding: 5px 0; border-bottom: 2px solid transparent; }
+.settings-tabs button[aria-selected="true"] { color: #2f6440; border-bottom-color: #51845b; }
+.modal:has(.native-options) { width: 900px; }
+.native-summary, .native-search, .native-option-title, .native-option-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.native-summary { padding: 3px 0 9px; }
+.native-search > input { flex: 1; }
+.native-search label, .native-option-title label { display: inline-flex; align-items: center; white-space: nowrap; gap: 5px; }
+.native-search input[type="checkbox"], .native-option-title input[type="checkbox"] { accent-color: #4c8055; }
+.native-groups { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.native-groups button { padding: 3px 7px; border: 1px solid #dce3da; }
+.native-groups button.active { background: #e2ebe0; color: #315c39; }
+.native-hint { color: #637360; margin: 8px 0; line-height: 1.5; }
+.native-option-list { max-height: 45vh; overflow: auto; border-top: 1px solid #dce3da; }
+.native-option { padding: 8px 3px; border-bottom: 1px solid #e1e6de; }
+.native-option-title strong { font-weight: 500; }
+.native-option-meta { justify-content: flex-start; flex-wrap: wrap; color: #6a7a66; margin: 4px 0; }
+.native-option-meta button { margin-left: auto; }
+.native-option > textarea, .native-option > input, .native-option > select { width: 100%; }
+.native-option textarea { resize: vertical; }
+.native-string { display: flex; align-items: center; gap: 8px; }
+.native-string input { flex: 1; width: 100%; }
+.native-option input:disabled, .native-option select:disabled, .native-option textarea:disabled { background: #f5f7f3; color: #66745f; }
+.native-option details { margin-top: 5px; }
+.native-option summary { cursor: pointer; color: #5b7157; }
+.native-help, .native-default, .native-managed { color: #62715d; margin: 5px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.native-default { font-family: Consolas, monospace; }
+
+/* Secondary information should remain legible rather than fade into the surface. */
+.workspace-label, .workspace-label > span,
+.host-heading, .host-name b, .host-paths button,
+.session-bar-right, .demo-banner, .demo-banner button,
+.breadcrumb, .traffic-heading p, .activity-label,
+.stat > span:first-child, .stat small, .stat-detail,
+.list-control-actions, .filter-row > button, .flow-table th,
+.request-name small, .content-type, .list-footer,
+.request-meta, .protocol, .url-actions .text-button,
+.body-toolbar > div:last-child > span, .body-footer,
+.section-label, .section-title, .header-entry > code,
+.overview-row > span, .timing-row > div:first-child,
+.empty-state > p, .empty-features, .eyebrow,
+.statusbar, .statusbar button,
+.field-label, .modal > p, .guide-steps span, .notice,
+.capture-options small, .mode-option p {
+  color: #627466;
+}
+.numeric { color: #5e715f !important; }
+.search-input input::placeholder { color: #738375; }
+.line-number { color: #7e9075; }
+.syntax-key { color: #4e7045; }
+.syntax-string { color: #7c682c; }
+.syntax-number { color: #90673c; }
+
+@media (max-width: 1400px) {
+  .powered { display: none; }
+  .toolbar-right .proxy-pill { display: none; }
+}
+@media (max-width: 1280px) {
+  .sidebar { width: 210px; }
+  .app-header { gap: 22px; }
+  .traffic-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
+  .list-controls { grid-column: 1; grid-row: 2; padding: 2px 10px; }
+  .search-row { grid-column: 1; grid-row: 3; padding: 2px 10px; }
+  .filter-row { grid-row: 4; }
+  .request-list { grid-row: 5; }
+  .list-footer { grid-row: 6; }
+  .inspector { width: auto; min-width: 0; max-width: none; }
+  .capture-modes { gap: 12px; }
+  .toolbar-left .tool-button { padding: 4px 7px; }
+}
