@@ -1,7 +1,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const { ProxyEngine, toHar, MAX_FLOWS, findExecutable } = require('./engine.cjs')
+const { ProxyEngine, toHar, findExecutable } = require('./engine.cjs')
+const { validateSession } = require('./session.cjs')
 const { captureSettings } = require('./capture-config.cjs')
 const { normalizeNativeOptions, validateNativeOptions, discoverOptions } = require('./options.cjs')
 
@@ -21,37 +22,27 @@ function validateSettings(value) {
   return { port: value.port, executable: value.executable, ...captureSettings(value), nativeOptions: normalizeNativeOptions(value.nativeOptions) }
 }
 
-function validateSession(data) {
-  if (data?.format !== 'mitm-desktop-session' || data.version !== 1 ||
-      !Array.isArray(data.flows) || data.flows.length > MAX_FLOWS) throw new Error('不支持的会话格式。')
-  const text = value => typeof value === 'string'
-  const message = value => value && Array.isArray(value.headers) &&
-    value.headers.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(text)) &&
-    text(value.body) && value.body.length <= 350000 && text(value.contentType) &&
-    text(value.httpVersion) && Number.isFinite(value.bodySize) && value.bodySize >= 0 &&
-    Number.isFinite(value.timestampStart) &&
-    (value.timestampEnd === null || Number.isFinite(value.timestampEnd)) &&
-    typeof value.truncated === 'boolean'
-  for (const flow of data.flows) {
-    if (!flow || !text(flow.id) || !message(flow.request) ||
-        !['method', 'url', 'host', 'path', 'scheme'].every(key => text(flow.request[key])) ||
-        !(flow.error === null || text(flow.error)) ||
-        (flow.response !== null && (!message(flow.response) || !Number.isInteger(flow.response.statusCode) || !text(flow.response.reason)))) {
-      throw new Error('会话文件包含无效的请求数据。')
-    }
-    const url = new URL(flow.request.url)
-    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('会话中包含不支持的 URL。')
-  }
-  return data.flows
-}
-
 async function saveAs(extension, content) {
   const result = await dialog.showSaveDialog(window, {
     defaultPath: `session-${new Date().toISOString().slice(0, 10)}.${extension}`,
     filters: [{ name: extension === 'har' ? 'HTTP Archive' : 'MITM Desktop Session', extensions: [extension] }],
   })
   if (result.canceled) return null
-  await fs.writeFile(result.filePath, JSON.stringify(content, null, 2), 'utf8')
+  // Serialize records individually so large captures do not require one giant
+  // JSON string (or hit V8's string-size limit for the entire session).
+  const file = await fs.open(result.filePath, 'w')
+  try {
+    const isHar = extension === 'har'
+    const records = isHar ? content.log.entries : content.flows
+    const prefix = isHar
+      ? `{"log":{"version":"1.2","creator":${JSON.stringify(content.log.creator)},"entries":[`
+      : '{"format":"mitm-desktop-session","version":1,"flows":['
+    await file.writeFile(prefix)
+    for (let i = 0; i < records.length; i++) {
+      await file.writeFile((i ? ',\n' : '\n') + JSON.stringify(records[i]))
+    }
+    await file.writeFile(isHar ? '\n]}}' : '\n]}')
+  } finally { await file.close() }
   return result.filePath
 }
 
@@ -103,18 +94,26 @@ app.whenReady().then(async () => {
     settings = next
     return settings
   })
-  handle('session:save', () => saveAs('mitm-session', {
-    format: 'mitm-desktop-session', version: 1, flows: [...engine.flows.values()],
+  const selectedFlows = ids => {
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string') ||
+        new Set(ids).size !== ids.length) throw new Error('无效的会话请求列表。')
+    const flows = ids.map(id => {
+      const flow = engine.flows.get(id)
+      if (!flow) throw new Error('部分请求已从缓存中移除，请刷新列表后重新保存。')
+      return flow
+    })
+    return flows
+  }
+  handle('session:save', ids => saveAs('mitm-session', {
+    format: 'mitm-desktop-session', version: 1, flows: selectedFlows(ids),
   }))
-  handle('session:har', () => saveAs('har', toHar([...engine.flows.values()])))
+  handle('session:har', ids => saveAs('har', toHar(selectedFlows(ids))))
   handle('session:open', async () => {
     if (engine.child) throw new Error('请先停止代理，再打开已有会话。')
     const result = await dialog.showOpenDialog(window, {
       properties: ['openFile'], filters: [{ name: 'MITM Desktop Session', extensions: ['mitm-session'] }],
     })
     if (result.canceled) return null
-    const stat = await fs.stat(result.filePaths[0])
-    if (stat.size > 64 * 1024 * 1024) throw new Error('会话文件不能大于 64 MB。')
     const flows = validateSession(JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')))
     engine.clear()
     flows.forEach(flow => engine.accept(flow))
@@ -152,6 +151,10 @@ app.whenReady().then(async () => {
       width: 1560, height: 980, minWidth: 1060, minHeight: 700,
       icon: path.join(__dirname, '..', 'build', 'icon.png'),
       title: 'MITM Desktop', backgroundColor: '#f7f9f8', autoHideMenuBar: true,
+      titleBarStyle: 'hidden',
+      ...(process.platform !== 'darwin' ? {
+        titleBarOverlay: { color: '#172231', symbolColor: '#c4d1df', height: 43 },
+      } : {}),
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

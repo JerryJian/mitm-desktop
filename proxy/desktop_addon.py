@@ -11,7 +11,6 @@ from mitmproxy.connection import Server
 from mitmproxy.net.server_spec import ServerSpec
 
 PREFIX = "@mitm-desktop:"
-BODY_LIMIT = 256 * 1024
 
 
 def emit(event):
@@ -26,9 +25,9 @@ def message_data(message):
     return {
         "headers": list(message.headers.items(multi=True)),
         "httpVersion": message.http_version,
-        "body": base64.b64encode(content[:BODY_LIMIT]).decode("ascii"),
+        "body": base64.b64encode(content).decode("ascii"),
         "bodySize": len(content),
-        "truncated": len(content) > BODY_LIMIT,
+        "truncated": False,
         "streamed": bool(message.stream),
         "contentType": message.headers.get("content-type", ""),
         "timestampStart": message.timestamp_start,

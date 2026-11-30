@@ -2,9 +2,11 @@
 
 基于 **Electron + React + TypeScript + mitmproxy** 的桌面网络调试工具。布局参考 Charles：左侧域名结构树，中间请求列表，右侧请求与响应检查器。
 
-界面采用技术工具的紧凑布局：最小字号 14 CSS px（10.5pt），包括表格、状态栏、代码、提示和设置对话框；请求单行显示，行高 30px。移除了统计卡片与装饰性文案，较小窗口允许表格横向滚动，保持字号和列宽。预览见 `artifacts/dense-workspace.png`。
+界面采用深色导航、浅色数据区和绿色交互重点，区分工具栏、会话、列表与详情的视觉层级。最小字号 14 CSS px（10.5pt），包括表格、状态栏、代码、提示和设置对话框；请求单行显示，行高 32px。方法、状态码与代码采用独立语义配色。默认 1:1 分栏，保留拖动比例及左栏最小宽度；较小窗口通过表格横向滚动保持字号。预览见 `artifacts/refined-workspace.png`。
 
 当前 Windows 构建产物：
+
+桌面窗口使用自定义顶部栏，将应用菜单与窗口控制整合到同一行。空白区域可拖动窗口、双击最大化；Windows 保留系统最小化/最大化/关闭和贴靠布局，macOS 保留系统交通灯按钮。
 
 - `release/MITM Desktop Setup 0.1.0.exe`：可选择安装位置的安装版。
 - `release/MITM Desktop 0.1.0.exe`：免安装版。
@@ -49,7 +51,7 @@ npm run dev:web   # 仅浏览器预览，明确显示 DEMO 模拟数据，不具
 
 5. HTTPS：两种模式均需要信任 CA。首次启动后打开「证书 → 打开证书目录」，安装并信任 `mitmproxy-ca-cert.cer`（Windows）或 `mitmproxy-ca-cert.pem`（macOS/Linux）。本应用的 CA 与 mitmweb 默认目录分开，之前仅信任 mitmweb 的证书可能需要重新安装此处的证书。证书固定的应用可能无法解密。
 6. 点击请求查看 Headers、Body（Pretty/Raw/Hex）、概览和 Timing，支持复制 URL 对应的 cURL 命令（Bash/zsh 格式），收藏请求、按域名/类型/错误过滤和全文 URL 搜索。
-7. 保存 `.mitm-session` 会话或导出 HAR 1.2；停止代理后可打开之前保存的会话。HAR 包含当前保留的全部请求，过滤只影响显示。
+7. 保存 `.mitm-session` 或导出 HAR 1.2 时，仅包含当前列表中过滤后的请求，并保留列表顺序，包含域名、收藏、错误、类型和搜索条件的结果（包括滚动区域内的全部匹配项）。无匹配时保存空会话或空 HAR；停止代理后可打开之前保存的会话。
 8. 使用结束后恢复客户端原来的代理配置；停止抓包会关闭监听与本地捕获，退出应用会结束其子进程。
 
 ### 二级代理
@@ -82,7 +84,7 @@ npm run dev:web   # 仅浏览器预览，明确显示 DEMO 模拟数据，不具
 ## 实现
 
 - `electron/main.cjs`：桌面窗口、受限 IPC、设置、文件对话框、会话与 HAR 导出。
-- `electron/engine.cjs`：独立 mitmdump 子进程生命周期、就绪检测、诊断和最多 2,000 条请求缓存。
+- `electron/engine.cjs`：独立 mitmdump 子进程生命周期、就绪检测、诊断和完整会话缓存，不按请求数量淘汰。
 - `electron/preload.cjs`：白名单桌面 API；渲染进程开启 sandbox 与 context isolation，禁用 Node.js。
 - `proxy/desktop_addon.py`：mitmproxy 官方 addon API，通过带前缀的 JSON 行向父进程发送流量快照，无额外控制端口。
 - `src/`：React 三栏工作区；请求列表与详情默认 1:1。拖动分隔线修改并保存比例，窗口缩放时保持该比例；双击分隔线或按 Home 恢复 1:1，方向键微调。左侧域名栏最小宽度 200px。
@@ -93,10 +95,11 @@ npm run dev:web   # 仅浏览器预览，明确显示 DEMO 模拟数据，不具
 ## 当前边界
 
 - 首版聚焦 HTTP/HTTPS 查看，不含 Charles 的断点、Map Local、请求编辑重发、WebSocket 消息查看及系统代理自动接管。
-- 正文预览最多 256 KiB。超过 2 MiB 的报文流式转发，不保留完整正文；非流式报文设置 32 MiB 上限。HAR 会标注预览截断，不能作为完整报文备份。
-- 正文大小为已保留的解压应用数据大小，不等于线上传输量，流式报文不计入正文总量；Timing 为发送、等待及接收阶段，不独立测量 DNS/TLS。
-- HAR 响应正文使用 Base64，二进制可保留在预览上限内；请求正文按 UTF-8 写入 HAR `postData.text`，二进制请求请使用原生会话文件。
-- 导入限制为 64 MiB / 2,000 条；较大抓包请分段保存。收藏状态、界面过滤条件不保存在会话中。
+- 默认完整保留 HTTP 请求、响应和正文，不设 2,000 条淘汰、256 KiB 截断或 32 MiB 正文上限。大报文可流式转发，默认 `store_streamed_bodies=true`。如果自行配置正文限制或关闭流式正文保留，以原生设置为准。旧会话中已截断的内容无法恢复。
+- 会话当前保存在内存中，直到手动保存或清空；没有人为条数限制，但实际容量受可用内存、单条数据和运行时限制。尚不支持崩溃恢复或磁盘分页。
+- 正文大小为解压应用数据大小，不等于线上传输量；Timing 为发送、等待及接收阶段，不独立测量 DNS/TLS。
+- HAR 响应正文使用 Base64 保留二进制内容；请求正文按 UTF-8 写入 HAR `postData.text`，二进制请求请使用原生会话文件。
+- 导入不再限制 64 MiB / 2,000 条，仍会验证会话结构。CONNECT、WebSocket、失败请求及非标准请求地址可重新打开；HAR 对非标准地址生成兼容 URL 并在 `_originalUrl` 保留原始值。收藏状态、界面过滤条件不保存在会话中。
 - 示例会话明确标记 DEMO，不会混入真实抓包，也不支持保存为真实会话。
 
 上游项目：https://github.com/mitmproxy/mitmproxy （MIT）

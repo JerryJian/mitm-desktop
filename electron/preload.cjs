@@ -7,6 +7,7 @@ const subscribe = channel => callback => {
 }
 
 contextBridge.exposeInMainWorld('desktop', {
+  platform: process.platform,
   snapshot: () => ipcRenderer.invoke('proxy:snapshot'),
   start: options => ipcRenderer.invoke('proxy:start', options),
   stop: () => ipcRenderer.invoke('proxy:stop'),
@@ -14,9 +15,9 @@ contextBridge.exposeInMainWorld('desktop', {
   settings: () => ipcRenderer.invoke('app:settings'),
   engineOptions: executable => ipcRenderer.invoke('app:engine-options', executable),
   saveSettings: settings => ipcRenderer.invoke('app:save-settings', settings),
-  saveSession: () => ipcRenderer.invoke('session:save'),
+  saveSession: ids => ipcRenderer.invoke('session:save', ids),
   openSession: () => ipcRenderer.invoke('session:open'),
-  exportHar: () => ipcRenderer.invoke('session:har'),
+  exportHar: ids => ipcRenderer.invoke('session:har', ids),
   certificates: () => ipcRenderer.invoke('app:certificates'),
   pickExecutable: () => ipcRenderer.invoke('app:pick-executable'),
   openDocs: () => ipcRenderer.invoke('app:docs'),

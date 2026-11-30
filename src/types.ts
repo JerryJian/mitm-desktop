@@ -57,6 +57,7 @@ export interface NativeOption {
 export interface EngineOptions { version: string; options: Record<string, NativeOption> }
 export interface Log { time: number; text: string }
 export interface DesktopAPI {
+  platform: string
   snapshot(): Promise<{ state: ProxyState; flows: Flow[]; logs: Log[] }>
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>
@@ -64,9 +65,9 @@ export interface DesktopAPI {
   settings(): Promise<Settings>
   engineOptions(executable?: string): Promise<EngineOptions>
   saveSettings(settings: Settings): Promise<Settings>
-  saveSession(): Promise<string | null>
+  saveSession(ids: string[]): Promise<string | null>
   openSession(): Promise<{ flows: Flow[]; name: string } | null>
-  exportHar(): Promise<string | null>
+  exportHar(ids: string[]): Promise<string | null>
   certificates(): Promise<void>
   pickExecutable(): Promise<string | null>
   openDocs(): Promise<void>

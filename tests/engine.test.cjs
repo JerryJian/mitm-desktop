@@ -11,6 +11,7 @@ const readline = require('node:readline')
 const { ProxyEngine, toHar, findExecutable } = require('../electron/engine.cjs')
 const { captureArgs, captureSettings } = require('../electron/capture-config.cjs')
 const { discoverOptions, validateNativeOptions } = require('../electron/options.cjs')
+const { validateSession } = require('../electron/session.cjs')
 
 async function freePort() {
   const server = net.createServer()
@@ -20,6 +21,78 @@ async function freePort() {
   await new Promise(resolve => server.close(resolve))
   return port
 }
+
+function sampleFlow(id, url = 'example.com:443') {
+  const message = { headers: [], httpVersion: 'HTTP/1.1', body: '', bodySize: 0,
+    truncated: false, contentType: '', timestampStart: 1000, timestampEnd: 1000.01 }
+  return {
+    id, request: { ...message, method: 'CONNECT', url, host: 'example.com', port: 443, path: '', scheme: '' },
+    response: { ...message, timestampStart: 1000.02, timestampEnd: 1000.03, statusCode: 200, reason: 'OK' },
+    error: null, client: '', server: '',
+  }
+}
+
+test('sessions retain more than 2000 requests and round-trip nonstandard request targets', () => {
+  const engine = new ProxyEngine({ addonPath: '', vendorDir: '', confdir: '' })
+  for (let i = 0; i < 3005; i++) engine.accept(sampleFlow(`flow-${i}`))
+  engine.accept({ ...sampleFlow('flow-0'), error: 'updated' })
+  assert.equal(engine.flows.size, 3005)
+  const flows = [...engine.flows.values()]
+  assert.equal(flows[0].id, 'flow-0')
+  assert.equal(flows[0].error, 'updated')
+  const restored = validateSession(JSON.parse(JSON.stringify({ format: 'mitm-desktop-session', version: 1, flows })))
+  assert.equal(restored.length, 3005)
+  const targets = ['example.com:443', 'wss://example.com/chat?x=1&x=2', '/relative?x=1', '', 'invalid URL %', 'https://[::1]:443/']
+  const archive = toHar(targets.map((url, i) => sampleFlow(`target-${i}`, url)))
+  assert.equal(archive.log.entries.length, targets.length)
+  for (const entry of archive.log.entries) {
+    assert.ok(new URL(entry.request.url).hostname)
+    assert.ok(Number.isFinite(entry.time))
+    assert.equal(entry.time, Object.values(entry.timings).reduce((a, b) => a + b, 0))
+  }
+  assert.equal(archive.log.entries[0].request._originalUrl, 'example.com:443')
+  assert.equal(archive.log.entries[0].request.url, 'https://example.com/')
+  assert.equal(archive.log.entries[1].request.queryString.length, 2)
+})
+
+test('full streamed response bodies beyond previous preview limits are retained and exportable', { timeout: 60000 }, async t => {
+  const confdir = await mkdtemp(path.join(os.tmpdir(), 'mitm-desktop-body-'))
+  const content = Buffer.alloc(3 * 1024 * 1024 + 17, 65)
+  content.write('complete-body-end', content.length - 17)
+  const origin = http.createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': content.length })
+      res.end(content)
+    })
+  })
+  origin.listen(0, '127.0.0.1')
+  await once(origin, 'listening')
+  const engine = new ProxyEngine({ addonPath: path.resolve(__dirname, '../proxy/desktop_addon.py'),
+    vendorDir: path.resolve(__dirname, '../vendor'), confdir })
+  t.after(async () => {
+    await engine.stop()
+    await new Promise(resolve => origin.close(resolve))
+    await rm(confdir, { recursive: true, force: true })
+  })
+  const port = await freePort()
+  await engine.start({ port })
+  const captured = new Promise(resolve => {
+    const listener = flow => { if (flow.response) { engine.off('flow', listener); resolve(flow) } }
+    engine.on('flow', listener)
+  })
+  const result = await fetchViaProxy(port, `http://127.0.0.1:${origin.address().port}/large-body`, '{}')
+  assert.equal(result.status, 200)
+  const flow = await captured
+  assert.equal(flow.response.bodySize, content.length)
+  assert.equal(flow.response.truncated, false)
+  assert.deepEqual(Buffer.from(flow.response.body, 'base64'), content)
+  const restored = validateSession(JSON.parse(JSON.stringify({
+    format: 'mitm-desktop-session', version: 1, flows: [flow],
+  })))
+  assert.equal(restored[0].response.body, flow.response.body)
+  assert.deepEqual(Buffer.from(toHar(restored).log.entries[0].response.content.text, 'base64'), content)
+})
 
 function fetchViaProxy(port, url, body, extraHeaders = {}) {
   return new Promise((resolve, reject) => {

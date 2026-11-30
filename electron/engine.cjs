@@ -7,9 +7,9 @@ const os = require('node:os')
 const { captureSettings, captureArgs } = require('./capture-config.cjs')
 const { normalizeNativeOptions } = require('./options.cjs')
 const fs = require('node:fs/promises')
+const { harUrl } = require('./session.cjs')
 
 const PREFIX = '@mitm-desktop:'
-const MAX_FLOWS = 2000
 
 function findExecutable(customPath = '', vendorDir = '') {
   if (customPath) {
@@ -33,16 +33,16 @@ function toHar(flows) {
   const entries = flows.map(flow => {
     const req = flow.request
     const res = flow.response
-    const url = new URL(req.url)
-    const elapsed = res?.timestampEnd ? Math.max(0, (res.timestampEnd - req.timestampStart) * 1000) : 0
+    const url = harUrl(req)
     const send = req.timestampEnd ? Math.max(0, (req.timestampEnd - req.timestampStart) * 1000) : 0
     const wait = res ? Math.max(0, (res.timestampStart - (req.timestampEnd || req.timestampStart)) * 1000) : 0
     const receive = res?.timestampEnd ? Math.max(0, (res.timestampEnd - res.timestampStart) * 1000) : 0
     return {
       startedDateTime: new Date(req.timestampStart * 1000).toISOString(),
-      time: elapsed,
+      time: send + wait + receive,
       request: {
-        method: req.method, url: req.url, httpVersion: req.httpVersion,
+        method: req.method, url: url.href, httpVersion: req.httpVersion,
+        ...(url.href !== req.url ? { _originalUrl: req.url } : {}),
         cookies: [], headers: headers(req.headers),
         queryString: [...url.searchParams].map(([name, value]) => ({ name, value })),
         headersSize: -1, bodySize: req.bodySize,
@@ -58,10 +58,10 @@ function toHar(flows) {
         httpVersion: res?.httpVersion || req.httpVersion, cookies: [],
         headers: headers(res?.headers || []),
         content: {
-          size: res?.streamed ? -1 : res?.bodySize || 0, mimeType: res?.contentType || '',
+          size: res?.bodySize || 0, mimeType: res?.contentType || '',
           text: res?.body || '', encoding: 'base64',
           ...(res?.truncated ? { comment: 'Body preview truncated to 256 KiB.' } : {}),
-          ...(res?.streamed ? { comment: 'Body was streamed; content is not retained.' } : {}),
+          ...(res?.streamed && !res?.body ? { comment: 'Body was streamed without retained content in this session.' } : {}),
         },
         redirectURL: res?.headers.find(([name]) => name.toLowerCase() === 'location')?.[1] || '',
         headersSize: -1, bodySize: -1,
@@ -99,7 +99,6 @@ class ProxyEngine extends EventEmitter {
 
   accept(flow) {
     this.flows.set(flow.id, flow)
-    while (this.flows.size > MAX_FLOWS) this.flows.delete(this.flows.keys().next().value)
     this.emit('flow', flow)
   }
 
@@ -139,7 +138,7 @@ class ProxyEngine extends EventEmitter {
         '--set', 'termlog_verbosity=error',
         '--set', 'flow_detail=0',
         ...(Object.hasOwn(native, 'stream_large_bodies') ? [] : ['--set', 'stream_large_bodies=2m']),
-        ...(Object.hasOwn(native, 'body_size_limit') ? [] : ['--set', 'body_size_limit=32m']),
+        ...(Object.hasOwn(native, 'store_streamed_bodies') ? [] : ['--set', 'store_streamed_bodies=true']),
         ...(modes.upstreamEnabled ? ['--set', 'connection_strategy=lazy', '--set', 'upstream_cert=false'] : []),
         ...scripts.flatMap(script => ['-s', script]),
         '-s', this.addonPath,
@@ -212,4 +211,4 @@ class ProxyEngine extends EventEmitter {
   snapshot() { return { state: this.state, flows: [...this.flows.values()], logs: this.logs } }
 }
 
-module.exports = { ProxyEngine, toHar, findExecutable, MAX_FLOWS }
+module.exports = { ProxyEngine, toHar, findExecutable }

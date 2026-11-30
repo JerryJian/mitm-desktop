@@ -27,7 +27,7 @@ const labels: Record<string, string> = {
 }
 const common = new Set(['ssl_insecure', 'http2', 'http3', 'websocket', 'anticache', 'anticomp', 'ignore_hosts', 'allow_hosts', 'body_size_limit', 'stream_large_bodies', 'connection_strategy', 'upstream_auth', 'proxyauth', 'save_stream_file'])
 const groups = ['常用', 'TLS / 证书', 'HTTP / 连接', '过滤 / DNS', '映射 / 修改', '重放 / 存储', '全部']
-const desktopDefaults: Record<string, NativeValue> = { body_size_limit: '32m', stream_large_bodies: '2m' }
+const desktopDefaults: Record<string, NativeValue> = { stream_large_bodies: '2m', store_streamed_bodies: true }
 function category(name: string) {
   if (/ssl|tls|cert|cipher/.test(name)) return 'TLS / 证书'
   if (/map_|modify_/.test(name)) return '映射 / 修改'

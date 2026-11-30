@@ -11,6 +11,7 @@ import { bytes, contentKind, decodeBody, duration, elapsed, hexBody, prettyBody,
 import { demoFlows } from './demo'
 import { CaptureOptions, LocalGuide, ModeSwitch } from './CaptureOptions'
 import NativeOptions from './NativeOptions'
+import RequestTable from './RequestTable'
 
 const api = window.desktop
 type Modal = 'settings' | 'certificate' | 'connect' | null
@@ -56,7 +57,7 @@ function Inspector({ flow, onCopy, starred, onStar, onClose }: {
       <button className={`icon-button ${starred ? 'is-starred' : ''}`} title="收藏请求" disabled={!flow} onClick={onStar}><Star size={15} fill={starred ? 'currentColor' : 'none'} /></button>
       <button className="icon-button" title="关闭详情" onClick={onClose}><X size={16} /></button>
     </div></div>
-    {!flow ? <div className="inspector-empty"><ArrowLeftRight size={32} strokeWidth={1.3} /><h3>细节，就在这里</h3><p>选择一条请求，查看完整报文与耗时。</p></div> : <>
+    {!flow ? <div className="inspector-empty"><ArrowLeftRight size={32} strokeWidth={1.3} /><h3>请求检查器</h3><p>选择一条请求，查看 Headers、Body 与 Timing。</p></div> : <>
       <div className="inspector-url">
         <div className="request-meta"><span className={`method method-${flow.request.method.toLowerCase()}`}>{flow.request.method}</span><span className="protocol"><LockKeyhole size={11} /> {flow.request.scheme.toUpperCase()}</span><span>{flow.request.httpVersion}</span></div>
         <div className="url-text">{flow.request.url}</div>
@@ -155,7 +156,7 @@ export default function App() {
       setFlows(current => {
         const index = current.findIndex(item => item.id === flow.id)
         if (index >= 0) { const next = [...current]; next[index] = flow; return next }
-        return [...current.slice(-1999), flow]
+        return [...current, flow]
       })
     })
     const offState = api.onState(next => { setState(next); if (next.error) notify(next.error) })
@@ -210,7 +211,8 @@ export default function App() {
       }
     } else {
       if (demo) throw new Error('示例数据仅供浏览；请退出示例后保存真实抓包会话。')
-      const path = await (action === 'save' ? api.saveSession() : api.exportHar())
+      const ids = visible.map(flow => flow.id)
+      const path = await (action === 'save' ? api.saveSession(ids) : api.exportHar(ids))
       if (path) notify(`已${action === 'save' ? '保存会话' : '导出 HAR'}：${path}`)
     }
   })
@@ -261,14 +263,14 @@ export default function App() {
     ...settings.extraModes,
   ].filter(Boolean).join(' + ') || '未启用抓包方式'
 
-  return <div className="app">
+  return <div className={`app ${api ? `desktop-chrome platform-${api.platform}` : ''}`}>
     <header className="app-header">
       <div className="brand"><div className="brand-mark"><Activity size={22} strokeWidth={2.1} /></div><span>mitm<span className="brand-light">desktop</span><i>BETA</i></span></div>
       <nav className="app-menu">
         <div className="menu-wrap"><button onClick={() => setMenu(!menu)}>文件 <ChevronDown size={11} /></button>{menu && <><div className="menu-backdrop" onClick={() => setMenu(false)} /><div className="dropdown"><button onClick={() => fileAction('open')}><FolderOpen size={15} /> 打开会话 <kbd>Ctrl O</kbd></button><button onClick={() => fileAction('save')}><HardDrive size={15} /> 保存会话 <kbd>Ctrl S</kbd></button><button onClick={() => fileAction('export')}><ArrowDownToLine size={15} /> 导出 HAR</button><hr /><button onClick={loadDemo}><Layers3 size={15} /> 浏览示例会话</button></div></>}</div>
         <button onClick={() => openModal('settings')}>代理</button><button onClick={() => openModal('certificate')}>证书</button><button onClick={() => openModal('connect')}>帮助</button>
       </nav>
-      <div className="header-right"><span className="powered">POWERED BY <b>mitmproxy</b></span><button className="icon-button" title="代理设置" onClick={() => openModal('settings')}><Settings2 size={17} /></button><span className="avatar">M</span></div>
+      <div className="header-right"><span className={`engine-state ${running ? 'is-live' : state.status === 'error' ? 'is-error' : ''}`}><span className="tiny-dot" />{running ? '引擎运行中' : state.status === 'starting' ? '引擎启动中' : state.status === 'stopping' ? '引擎停止中' : state.status === 'error' ? '引擎异常' : '引擎待命'}</span><button className="icon-button" title="代理设置" onClick={() => openModal('settings')}><Settings2 size={17} /></button></div>
     </header>
 
     <div className="toolbar">
@@ -303,12 +305,12 @@ export default function App() {
             <div className="list-controls"><div className="view-switch"><button title="域名结构视图" className={view === 'structure' ? 'active' : ''} onClick={() => setView('structure')}><Network size={14} /> Structure</button><button title="时间序列视图" className={view === 'sequence' ? 'active' : ''} onClick={() => setView('sequence')}><List size={15} /> Sequence</button></div><div className="list-control-actions"><span>{visible.length} 条请求</span><button className="icon-button" title="代理设置" onClick={() => openModal('settings')}><SlidersHorizontal size={15} /></button>{!showInspector && <button className="icon-button" title="打开请求详情" onClick={() => setShowInspector(true)}><PanelLeftClose size={16} /></button>}</div></div>
             <div className="search-row"><div className="search-input"><Search size={15} /><input ref={searchRef} placeholder="搜索 URL、方法或状态码…" value={query} onChange={event => setQuery(event.target.value)} />{query ? <button title="清空搜索" onClick={() => setQuery('')}><X size={13} /></button> : <kbd>Ctrl K</kbd>}</div></div>
             <div className="filter-row">{[['all', '全部'], ['json', 'Fetch / JSON'], ['document', 'Document'], ['assets', '静态资源']].map(([value, label]) => <button key={value} className={filter === value ? 'active' : ''} onClick={() => setFilter(value)}>{label}{value === 'all' && <span>{flows.length}</span>}</button>)}{(host || scope !== 'all' || query) && <button className="reset-filter" onClick={resetFilters}>重置 <X size={11} /></button>}</div>
-            <div className="request-list">{!flows.length ? <Empty state={state} disabled={busy || transitioning} onStart={toggle} onDemo={loadDemo} /> : !visible.length ? <div className="no-results"><Search size={28} /><h3>没有匹配的请求</h3><p>尝试其他关键词或清除过滤条件。</p><button className="text-button" onClick={resetFilters}>清除过滤条件</button></div> : <table className="flow-table"><thead><tr><th className="number-col">#</th><th className="method-col">方法</th><th className="name-col">请求路径 / 域名</th><th className="status-col">状态</th><th className="type-col">类型</th><th className="size-col">大小</th><th className="time-col"><button title={sortByDuration ? '恢复捕获顺序' : '按耗时从高到低排序'} onClick={() => setSortByDuration(!sortByDuration)}>耗时 <ArrowDown size={11} style={{ color: sortByDuration ? '#217b59' : undefined }} /></button></th></tr></thead><tbody>{visible.map((flow, index) => <tr key={flow.id} className={`${selected === flow.id ? 'selected' : ''} ${flow.error ? 'failed-row' : ''}`} onClick={() => selectFlow(flow)} onKeyDown={event => { if (event.key === 'Enter') selectFlow(flow) }} tabIndex={0} aria-selected={selected === flow.id}>
+            <div className="request-list">{!flows.length ? <Empty state={state} disabled={busy || transitioning} onStart={toggle} onDemo={loadDemo} /> : !visible.length ? <div className="no-results"><Search size={28} /><h3>没有匹配的请求</h3><p>尝试其他关键词或清除过滤条件。</p><button className="text-button" onClick={resetFilters}>清除过滤条件</button></div> : <RequestTable count={visible.length} sortByDuration={sortByDuration} onSort={() => setSortByDuration(!sortByDuration)}>{visible.map((flow, index) => <tr key={flow.id} className={`${selected === flow.id ? 'selected' : ''} ${flow.error ? 'failed-row' : ''}`} onClick={() => selectFlow(flow)} onKeyDown={event => { if (event.key === 'Enter') selectFlow(flow) }} tabIndex={0} aria-selected={selected === flow.id}>
               <td className="number-col">{starred.has(flow.id) ? <Star size={11} fill="currentColor" className="is-starred" /> : newestFirst ? visible.length - index : index + 1}</td><td><span className={`method method-${flow.request.method.toLowerCase()}`}>{flow.request.method}</span></td>
               <td className="request-name"><div><span title={flow.request.url}>{flow.request.path}</span>{flow.request.scheme === 'https' && <LockKeyhole size={10} />}</div><small>{flow.request.host}</small></td>
               <td><span className={`status-code ${flow.error || (flow.response?.statusCode || 0) >= 400 ? 'error' : (flow.response?.statusCode || 0) >= 300 ? 'redirect' : ''}`}>{flow.error ? 'ERR' : flow.response?.statusCode || '•••'}</span></td><td><span className={`content-type type-${contentKind(flow).toLowerCase()}`}>{contentKind(flow)}</span></td><td className="numeric">{flow.response ? bytes(flow.response.bodySize) : '—'}</td><td className="numeric">{flow.response ? elapsed(duration(flow)) : flow.error ? '—' : <span className="pending-dot">等待中</span>}</td>
-            </tr>)}</tbody></table>}</div>
-            <div className="list-footer"><span><span className={`tiny-dot ${running ? 'live' : 'idle'}`} />{demo ? '示例数据' : running ? '正在监听新请求' : '代理已停止'}</span><span>{host ? host : `${hosts.length} 个域名`} <span className="footer-divider">/</span> 最多保留 2,000 条</span></div>
+            </tr>)}</RequestTable>}</div>
+            <div className="list-footer"><span><span className={`tiny-dot ${running ? 'live' : 'idle'}`} />{demo ? '示例数据' : running ? '正在监听新请求' : '代理已停止'}</span><span>{host ? host : `${hosts.length} 个域名`} <span className="footer-divider">/</span> 全部保留 · {flows.length} 条</span></div>
           </section>
           {showInspector && <><div className="resize-handle" role="separator" aria-label="请求列表与详情分隔线"
             aria-orientation="vertical" aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(requestRatio * 100)}
