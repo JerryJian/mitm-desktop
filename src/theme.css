@@ -263,6 +263,16 @@ button:disabled { opacity: .46; }
 .header-entry { border-bottom-color: #e9eef4; }
 .header-entry > span { color: #4f7392; font-weight: 550; }
 .header-entry > code { color: #425c74; line-height: 1.65; }
+.headers-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: var(--font-size-min); text-align: left; border: 1px solid #e0e6ee; }
+.headers-table .header-name-column { width: 1%; }
+.headers-table th, .headers-table td { padding: 7px 10px; vertical-align: top; border: 1px solid #e5eaf1; overflow-wrap: anywhere; word-break: normal; }
+.headers-table thead th { color: #53677f; background: #f0f3f7; font-weight: 550; }
+.headers-table .header-entry { display: table-row; }
+.headers-table tbody th { font-weight: 500; color: #4f7392; background: #f8fafc; white-space: nowrap; }
+.headers-table tbody td { width: 100%; color: #334e68; white-space: pre-wrap; overflow-wrap: anywhere; }
+.headers-table code { font-size: var(--font-size-min); line-height: 1.6; }
+.headers-table tbody tr:nth-child(even) td { background: #fafbfd; }
+.headers-table tbody tr:hover td { background: #eff7f4; }
 .overview-row { border-bottom-color: #e9eef4; }
 .overview-row > span { color: #788c9f; }
 .overview-row > code { color: #425c74; }

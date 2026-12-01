@@ -99,7 +99,7 @@ test('production Electron window captures real traffic and supports inspection a
   await page.locator('.status-code').filter({ hasText: '200' }).waitFor()
   await row.click()
   await page.getByText('桌面抓包验证', { exact: false }).waitFor()
-  await page.getByRole('button', { name: /^Headers/ }).click()
+  await page.getByRole('button', { name: /^报文头/ }).click()
   await page.locator('.header-entry').filter({ hasText: 'application/json' }).waitFor()
   await page.getByRole('button', { name: '收藏请求', exact: true }).click()
   await page.getByRole('button', { name: /收藏的请求/ }).click()

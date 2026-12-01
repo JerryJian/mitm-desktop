@@ -25,7 +25,7 @@ export function LocalGuide({ settings, onCertificate, copy }: {
 }) {
   return <>
     <p>本地应用程序模式会直接捕获本机出站连接，无需设置 HTTP 代理。</p>
-    <div className="connection-address"><span>LOCAL APPLICATION CAPTURE</span><div><code>{settings.localTargets || '全部本机应用'}</code></div></div>
+    <div className="connection-address"><span>本地应用程序抓包</span><div><code>{settings.localTargets || '全部本机应用'}</code></div></div>
     <ol className="guide-steps">
       <li><b>选择要抓取的应用</b><span>在抓包设置中填写进程名或 PID；留空时捕获全部本机应用。</span></li>
       <li><b>开始抓包</b><span>点击「开始抓包」。如系统请求权限，请完成 mitmproxy 官方组件的授权。</span></li>
