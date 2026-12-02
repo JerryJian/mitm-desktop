@@ -12,6 +12,7 @@ import ModeSwitch from './components/ModeSwitch.vue'
 import RequestTable from './components/RequestTable.vue'
 import Inspector from './components/Inspector.vue'
 import NativeOptions from './components/NativeOptions.vue'
+import RuleSettings from './components/RuleSettings.vue'
 import CaptureOptions from './components/CaptureOptions.vue'
 import RequestEditor from './components/RequestEditor.vue'
 import ToolsManager from './components/ToolsManager.vue'
@@ -142,8 +143,8 @@ function headerPointer(event: PointerEvent) {
       <ReplayManager v-else-if="modal === 'jobs'" :flows="visible" :jobs="jobs" :busy="busy" :running="running && !demo" @start="replayVisible" @cancel="cancelReplay" @select="selectById" />
       <template v-else-if="modal === 'compare' && compareBase && compareRight"><FlowCompare :left="compareBase" :right="compareRight" /><div class="modal-actions"><button class="secondary" @click="compareBase = undefined; modal = null">清除对比基准</button><button class="primary" @click="modal = null">关闭</button></div></template>
       <template v-else-if="modal === 'settings'">
-        <div class="settings-tabs" role="tablist" aria-label="设置分类"><button role="tab" :aria-selected="settingsTab === 'capture'" @click="settingsTab = 'capture'">抓包 / 转发</button><button role="tab" :aria-selected="settingsTab === 'native'" @click="settingsTab = 'native'">mitmproxy 原生选项 ({{ Object.keys(draft.nativeOptions).length }})</button></div>
-        <NativeOptions v-if="settingsTab === 'native'" v-model="draft" /><template v-else><p>选择抓包方式，可以同时启用。停止抓包后可修改设置。</p><CaptureOptions v-model="draft" />
+        <div class="settings-tabs" role="tablist" aria-label="设置分类"><button role="tab" :aria-selected="settingsTab === 'capture'" @click="settingsTab = 'capture'">抓包 / 转发</button><button role="tab" :aria-selected="settingsTab === 'rules'" @click="settingsTab = 'rules'">自动规则</button><button role="tab" :aria-selected="settingsTab === 'native'" @click="settingsTab = 'native'">mitmproxy 原生选项 ({{ Object.keys(draft.nativeOptions).length }})</button></div>
+        <NativeOptions v-if="settingsTab === 'native'" v-model="draft" /><RuleSettings v-else-if="settingsTab === 'rules'" v-model="draft" /><template v-else><p>选择抓包方式，可以同时启用。停止抓包后可修改设置。</p><CaptureOptions v-model="draft" />
           <label v-if="draft.captureProxy || draft.extraModes.length" class="field-label">监听地址<input v-model="draft.listenHost" placeholder="127.0.0.1" /></label>
           <label v-if="draft.captureProxy" class="field-label">代理端口<input v-model.number="draft.port" type="number" min="1024" max="65535" /></label>
           <label class="field-label">附加抓包模式（每行一项）<textarea rows="2" :value="draft.extraModes.join('\n')" placeholder="reverse:https://example.com@8082" @input="draft.extraModes = ($event.target as HTMLTextAreaElement).value.split('\n').filter(Boolean)" /><small>支持 reverse、socks5、wireguard、dns、tun、transparent 等引擎原生模式。附加监听服务请使用 @端口分配独立端口，避免与普通代理重复。</small></label>
