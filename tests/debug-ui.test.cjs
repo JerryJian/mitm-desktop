@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { _electron: electron } = require('playwright-core')
 const http = require('node:http')
 const { once } = require('node:events')
-const { mkdtemp, rm } = require('node:fs/promises')
+const { mkdtemp, rm, writeFile, readFile } = require('node:fs/promises')
 const path = require('node:path')
 const os = require('node:os')
 const crypto = require('node:crypto')
@@ -106,5 +106,50 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await page.locator('.websocket-payload pre').filter({ hasText: '00 01 ff' }).waitFor()
   await page.locator('.websocket-table tbody tr').first().click()
   await page.locator('.websocket-payload pre').filter({ hasText: 'hello-ui' }).waitFor()
+
+  // The new import path uses the same native dialogs as the other backend.
+  await page.getByRole('button', { name: '导入 cURL', exact: true }).click()
+  await page.getByLabel('cURL 命令').fill(`curl '${base}/curl-ui' --json '{"curl":true}'`)
+  await page.getByRole('button', { name: '解析并编辑', exact: true }).click()
+  await page.getByRole('button', { name: '发送请求', exact: true }).click()
+  await page.locator('.flow-table tbody tr').filter({ hasText: '/curl-ui' }).click()
+  assert.ok(records.some(record => record.path === '/curl-ui' && record.body === '{"curl":true}'))
+
+  const bodyFile = path.join(profile, 'saved-body.bin')
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file })
+  }, bodyFile)
+  await page.getByRole('button', { name: '正文另存为', exact: true }).click()
+  await page.getByText(`正文已保存：${bodyFile}`, { exact: true }).waitFor()
+  assert.match(await readFile(bodyFile, 'utf8'), /curl-ui/)
+
+  await page.getByLabel('mitmproxy 过滤表达式').fill('~m POST & ~u curl-ui')
+  await page.getByRole('button', { name: '应用快照', exact: true }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.flow-table tbody tr:not(.virtual-spacer)').length === 1)
+  await page.getByTitle('清除所有过滤', { exact: true }).click()
+  await page.evaluate(() => window.desktop.stop())
+
+  const harFile = path.join(profile, 'import.har')
+  await writeFile(harFile, JSON.stringify({ log: { entries: [{
+    startedDateTime: '2026-01-01T00:00:00Z',
+    request: { method: 'GET', url: 'http://imported.test/from-har', headers: [] },
+    response: { status: 200, statusText: 'OK', headers: [], content: { mimeType: 'text/plain', text: 'HAR imported' } },
+  }] } }))
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, harFile)
+  await page.getByRole('button', { name: '导入 HAR', exact: true }).click()
+  await page.locator('.flow-table tbody tr').filter({ hasText: '/from-har' }).click()
+  await page.locator('.body-code').filter({ hasText: 'HAR imported' }).waitFor()
+  assert.equal((await page.evaluate(() => window.desktop.snapshot())).flows.length, 1)
+
+  await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
+  await page.getByRole('tab', { name: '自动规则', exact: true }).click()
+  const rules = page.locator('.tool-rule-list').filter({ has: page.getByRole('heading', { name: '请求阻断', exact: true }) })
+  await rules.getByRole('button', { name: '添加规则', exact: true }).click()
+  await rules.getByLabel('匹配条件', { exact: true }).fill('~u /blocked-ui')
+  await page.getByRole('button', { name: '保存设置', exact: true }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.deepEqual((await page.evaluate(() => window.desktop.settings())).nativeOptions.block_list, ['|~u /blocked-ui|403'])
   assert.deepEqual(errors, [])
 })

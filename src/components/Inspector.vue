@@ -15,11 +15,13 @@ const tab = ref('body')
 watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
 const format = ref('pretty')
 const fileError = ref('')
+const fileStatus = ref('')
 async function saveBody() {
   if (!message.value || !desktop) return
   try {
     const name = `${side.value}-${props.flow!.id}.bin`
-    await desktop.saveDataFile(name, message.value.body)
+    const path = await desktop.saveDataFile(name, message.value.body)
+    fileStatus.value = path ? `正文已保存：${path}` : ''
     fileError.value = ''
   } catch (error) { fileError.value = String(error) }
 }
@@ -68,6 +70,7 @@ const timings = computed(() => {
         </div>
         <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['pretty', '格式化'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><button class="text-button" :disabled="!message || !desktop" @click="saveBody">正文另存为</button><span><FileJson2 v-if="message?.contentType.includes('json')" :size="12" />{{ message?.contentType.includes('json') ? 'JSON' : message?.contentType.split(';')[0]?.split('/').pop() || '文本' }}</span><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
           <p v-if="fileError" class="notice error-notice">{{ fileError }}</p>
+          <p v-if="fileStatus" class="notice" role="status">{{ fileStatus }}</p>
           <div v-if="message?.truncated" class="notice">此旧会话的正文已被截断。</div>
           <button class="text-button" :disabled="!message?.body" @click="format = format === 'preview' ? 'pretty' : 'preview'">{{ format === 'preview' ? '返回文本' : '图片 / 表单 / Protobuf 预览' }}</button>
           <div v-if="message?.body" class="body-code"><ContentPreview v-if="format === 'preview'" :message="message" /><JsonCode v-else-if="format === 'pretty'" :text="bodyText" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>

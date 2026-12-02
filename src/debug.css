@@ -12,6 +12,11 @@
 .editor-body { display: block; width: 100%; resize: vertical; min-height: 120px; font-family: Consolas, monospace !important; line-height: 1.6; white-space: pre; overflow: auto; }
 .request-editor .field-label textarea { font-family: Consolas, monospace; line-height: 1.6; white-space: pre; }
 .tools-manager .settings-tabs { flex-wrap: wrap; gap: 8px 18px; }
+.capture-options details > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.capture-options .tool-rule button { margin: 4px 6px 4px 0; }
+.content-preview pre, .websocket-view .tool-rule pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.settings-tabs { flex-wrap: wrap; gap: 8px 18px; }
+.search-row + .search-row { margin-top: 6px; }
 .settings-tabs button.active { color: #207b65; border-bottom: 2px solid #209678; }
 .tool-rule-list { margin-top: 12px; max-height: 49vh; overflow: auto; scrollbar-color: #c3d0dc transparent; }
 .tool-rule { padding: 10px 12px; margin: 7px 0; border: 1px solid #dce5ed; border-radius: 4px; background: #fafcfd; }

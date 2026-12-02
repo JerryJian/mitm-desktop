@@ -20,6 +20,17 @@ async function importRules() {
     const value = JSON.parse(decodeBase64(file.content))
     if (value.format !== 'mitm-desktop-rules' || value.version !== 1 || !value.tools ||
       Object.keys(emptyTools()).some(group => !Array.isArray(value.tools[group]))) throw new Error('无效的调试规则文件。')
+    for (const group of Object.keys(emptyTools())) {
+      const ids = new Set()
+      if (value.tools[group].length > 200) throw new Error('每类规则最多支持 200 项。')
+      for (const rule of value.tools[group]) {
+        if (!rule || typeof rule.id !== 'string' || ids.has(rule.id) || typeof rule.enabled !== 'boolean' || typeof rule.filter !== 'string' ||
+            (group === 'breakpoints' && !['request', 'response'].includes(rule.stage)) ||
+            (group === 'mapLocal' && (typeof rule.file !== 'string' || !Number.isInteger(rule.statusCode) || typeof rule.contentType !== 'string')) ||
+            (group === 'mapRemote' && typeof rule.url !== 'string')) throw new Error('规则字段格式无效。')
+        ids.add(rule.id)
+      }
+    }
     draft.value = value.tools
     error.value = ''
   } catch (reason) { error.value = String(reason) }

@@ -27,13 +27,17 @@ export function importHar(value: any): Flow[] {
       return { headers: headers(raw.headers), httpVersion: text(raw.httpVersion, 'HTTP/1.1'),
         body, bodySize, truncated: false, contentType, timestampStart: begin, timestampEnd: end }
     }
-    const requestBody = q.postData?.encoding === 'base64' ? text(q.postData.text) : encode(text(q.postData?.text))
+    const requestMime = text(q.postData?.mimeType) || headers(q.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] || ''
+    const responseMime = text(r?.content?.mimeType) || headers(r?.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] || ''
+    const formBody = requestMime.includes('application/x-www-form-urlencoded') && Array.isArray(q.postData?.params)
+      ? new URLSearchParams(q.postData.params.map((item: any) => [text(item.name), text(item.value)])).toString() : ''
+    const requestBody = q.postData?.encoding === 'base64' ? text(q.postData.text) : encode(text(q.postData?.text, formBody))
     const responseBody = r?.content?.encoding === 'base64' ? text(r.content.text) : encode(text(r?.content?.text))
-    const request = { ...message(q, requestBody, start, start + send, text(q.postData?.mimeType)),
+    const request = { ...message(q, requestBody, start, start + send, requestMime),
       method: q.method, url: url.href, host: url.hostname, port: Number(url.port || (url.protocol === 'https:' || url.protocol === 'wss:' ? 443 : 80)),
       scheme: url.protocol.slice(0, -1), path: url.pathname + url.search }
     const response = r && Number.isInteger(r.status) && r.status > 0 ? {
-      ...message(r, responseBody, start + send + wait, start + send + wait + receive, text(r.content?.mimeType)),
+      ...message(r, responseBody, start + send + wait, start + send + wait + receive, responseMime),
       statusCode: r.status, reason: text(r.statusText),
     } : null
     return { id: crypto.randomUUID(), request, response, error: response ? null : 'HAR 未包含响应',
