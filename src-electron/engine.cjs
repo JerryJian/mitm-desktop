@@ -81,7 +81,8 @@ class ProxyEngine extends EventEmitter {
     this.addonPath = addonPath
     this.vendorDir = vendorDir
     this.confdir = confdir
-    this.systemProxy = new SystemProxy({ script: path.join(path.dirname(addonPath), 'system_proxy.ps1'), confdir })
+    this.systemProxy = new SystemProxy({ script: path.join(path.dirname(addonPath), 'system_proxy.ps1'), confdir,
+      engineExecutable: executable => findExecutable(executable, vendorDir) })
     this.child = null
     this.flows = new Map()
     this.state = { status: 'stopped', port: 8080, error: null, executable: '' }
@@ -179,7 +180,7 @@ class ProxyEngine extends EventEmitter {
             ready = true
             readyTask = (async () => {
               try {
-                await this.systemProxy.start({ port, ...modes, systemProxy: modes.captureProxy && modes.systemProxy })
+                await this.systemProxy.start({ port, executable, ...modes, systemProxy: modes.captureProxy && modes.systemProxy })
                 clearTimeout(timer)
                 if (this.state.status !== 'starting') return
                 this.update({ status: 'running' })

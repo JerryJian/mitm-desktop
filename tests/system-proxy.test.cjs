@@ -15,10 +15,10 @@ test('system proxy is opt-in and requires a local proxy listener', async () => {
   assert.equal(captureSettings({}).systemProxy, false)
   assert.throws(() => captureSettings({ systemProxy: 'yes' }), /系统代理/)
   assert.throws(() => captureSettings({ systemProxy: true, listenHost: '192.0.2.1' }), /本机地址/)
-  const helper = new SystemProxy({ platform: 'linux', spawnProcess: () => assert.fail('must not spawn') })
+  const helper = new SystemProxy({ platform: 'unsupported', spawnProcess: () => assert.fail('must not spawn') })
   await helper.start({ systemProxy: false })
   await helper.stop()
-  await assert.rejects(helper.start({ systemProxy: true }), /仅支持 Windows/)
+  await assert.rejects(helper.start({ systemProxy: true }), /不支持/)
 })
 
 test('engine switches system proxy only after ready and restores on shutdown or engine failure', { timeout: 30000 }, async t => {

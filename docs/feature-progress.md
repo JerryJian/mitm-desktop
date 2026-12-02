@@ -25,4 +25,4 @@
 - [x] cURL 导入（Bash / zsh 常用请求参数；不执行 shell）
 - [x] 正文另存为文件
 - [x] 调试规则导入导出
-- [ ] macOS / Linux 系统代理
+- [x] macOS / Linux 系统代理（Linux 支持 GNOME / GSettings；macOS 认证代理保留手动配置）

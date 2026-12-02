@@ -3,20 +3,23 @@ const path = require('node:path')
 const readline = require('node:readline')
 
 class SystemProxy {
-  constructor({ script, confdir, platform = process.platform, spawnProcess = spawn }) {
-    Object.assign(this, { script, confdir, platform, spawnProcess })
+  constructor({ script, confdir, platform = process.platform, spawnProcess = spawn, engineExecutable }) {
+    Object.assign(this, { script, confdir, platform, spawnProcess, engineExecutable })
   }
 
   async start(settings) {
     if (!settings.systemProxy) return
-    if (this.platform !== 'win32') throw new Error('自动设置系统代理仅支持 Windows。')
+    if (!['win32', 'darwin', 'linux'].includes(this.platform)) throw new Error('当前平台不支持自动设置系统代理。')
     if (!settings.captureProxy) throw new Error('自动设置系统代理需要启用普通代理。')
-    const executable = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-    const child = this.spawnProcess(executable, [
+    const windows = this.platform === 'win32'
+    const executable = windows ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : this.engineExecutable(settings.executable)
+    const child = this.spawnProcess(executable, windows ? [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script,
       '-BackupPath', path.join(this.confdir, 'system-proxy-backup.json'),
       '-Port', String(settings.port), '-OwnerPid', String(process.pid), '-HostName', settings.listenHost,
-    ], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    ] : ['-n', '-q', '--set', `confdir=${this.confdir}`, '-s', path.join(path.dirname(this.script), 'system_proxy.py')],
+    { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONIOENCODING: 'utf-8',
+      MITM_DESKTOP_PROXY_HOST: settings.listenHost, MITM_DESKTOP_PROXY_PORT: String(settings.port) } })
     this.child = child
     child.stdin.on('error', () => {})
     let stderr = ''
