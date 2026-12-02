@@ -19,7 +19,8 @@ def restore(value):
     flow.id = value["id"]
     request = value["request"]
     try:
-        flow.request = http.Request.make(request["method"], request["url"], base64.b64decode(request["body"]), request["headers"])
+        flow.request = http.Request.make(request["method"], request["url"], base64.b64decode(request["body"]),
+                                         [(name.encode(), content.encode()) for name, content in request["headers"]])
     except ValueError:
         flow.request = http.Request.make("GET", f'http://{request["host"]}:{request.get("port", 80)}/')
         flow.request.method = request["method"]
@@ -32,7 +33,8 @@ def restore(value):
     flow.request.timestamp_end = value["request"]["timestampEnd"]
     if value.get("response"):
         response = value["response"]
-        flow.response = http.Response.make(response["statusCode"], base64.b64decode(response["body"]), response["headers"])
+        flow.response = http.Response.make(response["statusCode"], base64.b64decode(response["body"]),
+                                           [(name.encode(), content.encode()) for name, content in response["headers"]])
         flow.response.timestamp_start = response["timestampStart"]
         flow.response.timestamp_end = response["timestampEnd"]
         flow.response.http_version = response["httpVersion"]

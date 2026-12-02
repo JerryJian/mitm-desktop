@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ServerReplay from './ServerReplay.vue'
 import { ref } from 'vue'
 import type { Flow, ReplayJob } from '../types'
 import { jobLabels } from '../debug'
@@ -9,6 +10,7 @@ const interval = ref(0)
 </script>
 <template>
   <div class="replay-manager">
+    <ServerReplay :flows="flows" :running="running" />
     <p class="debug-note">批量重放当前完整筛选结果（保持顺序），每次只发送一条请求。重放不会触发桌面断点；WebSocket 和 CONNECT 隧道不能作为普通请求重放，请先过滤。</p>
     <div class="editor-request-line"><label class="field-label">重复次数<input v-model.number="repeat" aria-label="重放次数" type="number" min="1" max="100" /></label><label class="field-label">请求间隔（毫秒）<input v-model.number="interval" aria-label="重放间隔" type="number" min="0" max="60000" /></label></div>
     <button class="primary" :disabled="busy || !running || !flows.length || jobs.some(job => ['running', 'stopping'].includes(job.status))" @click="$emit('start', repeat, interval)">重放筛选结果（{{ flows.length }} 条）</button>

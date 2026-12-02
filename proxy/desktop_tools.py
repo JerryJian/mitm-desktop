@@ -248,6 +248,21 @@ class DebugTools:
 
     async def command(self, command):
         action = command.get("action")
+        if action == "serverReplay":
+            if command.get("stop"):
+                ctx.master.commands.call("replay.server.stop")
+            else:
+                from desktop_worker import restore
+                values = command.get("flows", [])
+                if not isinstance(values, list) or not values:
+                    raise ValueError("请至少选择一条有响应的 HTTP 请求。")
+                flows = [restore(value) for value in values if value.get("response") and not value.get("websocket")]
+                if not flows:
+                    raise ValueError("没有可用于服务端重放的 HTTP 响应。")
+                ctx.options.update(server_replay_reuse=bool(command.get("reuse", True)),
+                                   server_replay_extra=command.get("extra", "forward"))
+                ctx.master.commands.call("replay.server", flows)
+            return {"serverReplayCount": ctx.master.commands.call("replay.server.count")}
         if action == "configure":
             return {"tools": self.configure(command.get("tools"))}
         if action == "status":

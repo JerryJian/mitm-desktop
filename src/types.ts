@@ -55,13 +55,14 @@ export interface ToolConfig {
   mapRemote: (MatchRule & { url: string })[]
 }
 export type ControlCommand =
+  | { action: 'serverReplay'; flows?: Flow[]; stop?: boolean; reuse?: boolean; extra?: string }
   | { action: 'status' }
   | { action: 'configure'; tools: ToolConfig }
   | { action: 'replay'; requests: ReplayRequest[]; repeat?: number; interval?: number }
   | { action: 'cancelReplay'; jobId: string }
   | { action: 'resolve'; flowId: string; stage: 'request' | 'response'; drop?: boolean;
       edit?: ReplayRequest | { statusCode: number; headers: Header[]; body: string } }
-export interface ControlResult { tools?: ToolConfig; jobs?: ReplayJob[]; job?: ReplayJob }
+export interface ControlResult { tools?: ToolConfig; jobs?: ReplayJob[]; job?: ReplayJob; serverReplayCount?: number }
 export interface ProxyState {
   status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
   port: number

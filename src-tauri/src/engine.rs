@@ -409,7 +409,7 @@ impl Engine {
     pub async fn control(&self, mut command: Value) -> Result<Value> {
         if !matches!(
             command["action"].as_str(),
-            Some("status" | "configure" | "replay" | "cancelReplay" | "resolve")
+            Some("status" | "configure" | "replay" | "cancelReplay" | "resolve" | "serverReplay")
         ) {
             return Err("无效的引擎操作。".into());
         }

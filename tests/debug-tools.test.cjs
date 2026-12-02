@@ -162,4 +162,12 @@ test('real engine supports replay, request/response breakpoints, mapping and Web
   await engine.start({ port })
   assert.deepEqual((await engine.control({ action: 'status' })).tools, persisted)
   assert.equal((await fetchProxy(port, base + '/persisted')).body, '{"mapped":"local"}')
+  const recorded = [...engine.flows.values()].find(flow => flow.response?.statusCode === 201)
+  assert.ok(recorded)
+  const count = received.length
+  const replay = await engine.control({ action: 'serverReplay', flows: [recorded], reuse: true, extra: 'forward' })
+  assert.equal(replay.serverReplayCount, 1)
+  assert.equal((await fetchProxy(port, recorded.request.url)).body, 'mocked response')
+  assert.equal(received.length, count)
+  assert.equal((await engine.control({ action: 'serverReplay', stop: true })).serverReplayCount, 0)
 })
