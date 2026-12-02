@@ -325,7 +325,9 @@ class DebugTools:
         if action == "configure":
             return {"tools": self.configure(command.get("tools"))}
         if action == "status":
-            return {"tools": self.config, "jobs": list(self.jobs.values())}
+            proxyserver = ctx.master.addons.get("proxyserver")
+            return {"tools": self.config, "jobs": list(self.jobs.values()),
+                    "servers": [server.to_json() for server in proxyserver.servers] if proxyserver else []}
         if action == "replay":
             return await self.replay(command.get("requests"), command.get("repeat", 1), command.get("interval", 0))
         if action == "cancelReplay":

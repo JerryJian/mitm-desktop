@@ -19,6 +19,7 @@ import ToolsManager from './components/ToolsManager.vue'
 import ReplayManager from './components/ReplayManager.vue'
 import FlowCompare from './components/FlowCompare.vue'
 import CurlImport from './components/CurlImport.vue'
+import CaptureConnections from './components/CaptureConnections.vue'
 const { flows, state, settings, draft, logs, demo, selected, host, scope, query, filter, view, starred, collapsed,
   modal, settingsTab, toast, busy, menu, exportMenu, showLogs, showInspector, requestRatio, sidebarWidth, newestFirst,
   sortByDuration, sessionName, searchRef, running, transitioning, captureLabel, run, resetFilters, loadDemo,
@@ -164,6 +165,7 @@ function headerPointer(event: PointerEvent) {
         <div class="modal-actions"><button class="secondary" @click="run(async () => desktop?.openDocs())">官方文档 <ArrowUpRight :size="13" /></button><button class="primary" @click="run(async () => desktop?.certificates())"><FolderOpen :size="15" />打开证书目录</button></div>
       </template>
       <template v-else>
+        <CaptureConnections />
         <p>{{ settings.captureLocal ? '本地应用程序模式直接捕获本机出站连接，无需设置代理。' : '请在目标应用中设置 HTTP 与 HTTPS 代理。' }}</p>
         <div class="connection-address"><span>{{ settings.captureLocal ? '本地抓包目标' : 'HTTP / HTTPS 代理' }}</span><div><code>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</code></div></div>
         <p>先启动抓包，再重新发出请求。HTTPS 需要安装 CA 证书；使用普通代理后，请在关闭应用时恢复客户端代理设置。</p>

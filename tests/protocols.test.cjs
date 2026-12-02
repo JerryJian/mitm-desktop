@@ -73,3 +73,20 @@ for (const protocol of ['tcp', 'udp']) test(`${protocol} reverse capture preserv
   assert.deepEqual(flow.protocolData.messages.map(message => message.fromClient), [true, false])
   assert.equal(Buffer.from(flow.protocolData.messages[1].content, 'base64').toString(), 'raw-test')
 })
+
+test('WireGuard exposes a generated client configuration through the control channel', { timeout: 30000 }, async t => {
+  const confdir = await mkdtemp(path.join(os.tmpdir(), 'mitm-wireguard-'))
+  const engine = new ProxyEngine({ addonPath: path.resolve(__dirname, '../proxy/desktop_addon.py'), vendorDir: path.resolve(__dirname, '../vendor'), confdir })
+  const reservation = dgram.createSocket('udp4')
+  reservation.bind(0, '127.0.0.1'); await once(reservation, 'listening')
+  const port = reservation.address().port
+  reservation.close(); await once(reservation, 'close')
+  t.after(async () => { await engine.stop(); await rm(confdir, { recursive: true, force: true }) })
+  await engine.start({ captureProxy: false, captureLocal: false, extraModes: [`wireguard@${port}`] })
+  const status = await engine.control({ action: 'status' })
+  const server = status.servers.find(server => server.type === 'wireguard')
+  assert.equal(server.is_running, true)
+  assert.ok(server.wireguard_conf.includes('[Interface]'))
+  assert.ok(server.wireguard_conf.includes('PrivateKey = '))
+  assert.ok(server.wireguard_conf.includes(`Endpoint = 127.0.0.1:${port}`))
+})

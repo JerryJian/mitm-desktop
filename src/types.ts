@@ -68,7 +68,8 @@ export type ControlCommand =
   | { action: 'cancelReplay'; jobId: string }
   | { action: 'resolve'; flowId: string; stage: 'request' | 'response'; drop?: boolean;
       edit?: ReplayRequest | { statusCode: number; headers: Header[]; body: string } }
-export interface ControlResult { tools?: ToolConfig; jobs?: ReplayJob[]; job?: ReplayJob; serverReplayCount?: number }
+export interface ControlResult { tools?: ToolConfig; jobs?: ReplayJob[]; job?: ReplayJob; serverReplayCount?: number
+  servers?: { type: string; full_spec: string; is_running: boolean; wireguard_conf?: string; tun_name?: string; last_exception?: string }[] }
 export interface ProxyState {
   status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
   port: number

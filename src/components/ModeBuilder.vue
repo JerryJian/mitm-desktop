@@ -63,7 +63,7 @@ function reverse() {
     <summary>添加 WireGuard / TUN / 透明代理</summary>
     <label class="field-label">WireGuard UDP 端口<input v-model.number="wgPort" type="number" /></label>
     <button type="button" class="secondary" @click="addPortMode('wireguard', wgPort)">添加 WireGuard</button>
-    <p class="debug-note">适用于外部设备或 Android 应用。监听地址应可从设备访问，防火墙需允许此 UDP 端口。密钥位于证书目录 wireguard.conf；客户端配置通过引擎运行信息获取。不要将本机全部流量路由回本机 WireGuard。HTTPS 仍需信任 CA。</p>
+    <p class="debug-note">适用于外部设备或 Android 应用。监听地址应可从设备访问，防火墙需允许此 UDP 端口。密钥位于证书目录 wireguard.conf；开始抓包后在「帮助 → 运行中模式」导出客户端配置。不要将本机全部流量路由回本机 WireGuard。HTTPS 仍需信任 CA。</p>
     <template v-if="desktop?.platform === 'linux'">
       <label class="field-label">TUN 接口名<input v-model="tunName" /></label><button type="button" class="secondary" @click="addTun">添加 TUN</button>
       <p class="debug-note">Linux 专用，需要 root 或 CAP_NET_ADMIN。引擎创建虚拟接口，流量路由到该接口后才能捕获。应用不自动修改路由表。</p>
