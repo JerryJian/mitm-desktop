@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Settings } from '../types'
+import { desktop } from '../desktop'
 const model = defineModel<Settings>({ required: true })
 const target = ref('http://127.0.0.1:3000')
 const port = ref(8082)
 const error = ref('')
 const socksPort = ref(1080)
+const wgPort = ref(51820)
+const tunName = ref('mitm-tun')
+const transparentPort = ref(8083)
+function addTun() {
+  if (!/^[a-zA-Z0-9_-]{1,15}$/.test(tunName.value)) { error.value = '接口名限 1–15 位字母、数字、下划线或连字符。'; return }
+  const mode = `tun:${tunName.value}`
+  if (!model.value.extraModes.includes(mode)) model.value.extraModes.push(mode)
+  error.value = ''
+}
 function addPortMode(name: string, value: number) {
   if (!Number.isInteger(value) || value < 1024 || value > 65535) { error.value = '端口必须在 1024–65535 之间。'; return }
   if (model.value.captureProxy && value === model.value.port) { error.value = '端口不能与普通代理重复。'; return }
@@ -26,6 +36,22 @@ function reverse() {
 }
 </script>
 <template>
+  <details class="tool-rule">
+    <summary>添加 WireGuard / TUN / 透明代理</summary>
+    <label class="field-label">WireGuard UDP 端口<input v-model.number="wgPort" type="number" /></label>
+    <button type="button" class="secondary" @click="addPortMode('wireguard', wgPort)">添加 WireGuard</button>
+    <p class="debug-note">适用于外部设备或 Android 应用。监听地址应可从设备访问，防火墙需允许此 UDP 端口。密钥位于证书目录 wireguard.conf；客户端配置通过引擎运行信息获取。不要将本机全部流量路由回本机 WireGuard。HTTPS 仍需信任 CA。</p>
+    <template v-if="desktop?.platform === 'linux'">
+      <label class="field-label">TUN 接口名<input v-model="tunName" /></label><button type="button" class="secondary" @click="addTun">添加 TUN</button>
+      <p class="debug-note">Linux 专用，需要 root 或 CAP_NET_ADMIN。引擎创建虚拟接口，流量路由到该接口后才能捕获。应用不自动修改路由表。</p>
+    </template><p v-else class="muted-note">TUN 模式仅支持 Linux。</p>
+    <template v-if="desktop?.platform !== 'win32'">
+      <label class="field-label">透明代理端口<input v-model.number="transparentPort" type="number" /></label><button type="button" class="secondary" @click="addPortMode('transparent', transparentPort)">添加透明代理</button>
+      <p class="debug-note">Linux / macOS 专用，需要提前配置操作系统转发和重定向，并保留原始目标地址。该模式不支持 UDP，应用不自动修改防火墙。</p>
+    </template><p v-else class="muted-note">透明代理模式不支持 Windows；可使用本地应用程序或 WireGuard。</p>
+    <a href="https://docs.mitmproxy.org/stable/concepts/modes/" target="_blank" rel="noreferrer">模式与接入指引</a>
+    <p v-if="error" class="notice error-notice">{{ error }}</p>
+  </details>
   <details class="tool-rule">
     <summary>添加 SOCKS5 代理</summary>
     <label class="field-label">SOCKS5 端口<input v-model.number="socksPort" type="number" min="1024" max="65535" /></label>
