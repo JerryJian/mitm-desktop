@@ -492,4 +492,39 @@ impl Engine {
         }
         Ok(schema)
     }
+    pub async fn data_task(&self, task: Value, executable: &str) -> Result<Value> {
+        let mut cmd = command(config::executable(executable, &self.resources)?);
+        let mut child = cmd
+            .args(["-n", "-q", "--set"])
+            .arg(format!("confdir={}", self.confdir.display()))
+            .arg("-s")
+            .arg(self.resources.join("proxy/desktop_worker.py"))
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let bytes = serde_json::to_vec(&task).map_err(|e| e.to_string())?;
+            stdin.write_all(&bytes).await.map_err(|e| e.to_string())?;
+            stdin.write_all(b"\n").await.map_err(|e| e.to_string())?;
+        }
+        let output =
+            tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
+                .await
+                .map_err(|_| "离线操作超时。")?
+                .map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let line = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("@mitm-worker:"))
+            .ok_or_else(|| format!("离线操作失败：{}", String::from_utf8_lossy(&output.stderr)))?;
+        let value: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        if let Some(error) = value["error"].as_str() {
+            return Err(error.into());
+        }
+        Ok(value["result"].clone())
+    }
 }

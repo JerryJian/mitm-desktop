@@ -50,6 +50,11 @@ async fn control(state: State<'_, Arc<Desktop>>, command: Value) -> Result<Value
     state.engine.control(command).await
 }
 #[tauri::command]
+async fn data_task(state: State<'_, Arc<Desktop>>, task: Value) -> Result<Value> {
+    let executable = state.settings.lock().await.executable.clone();
+    state.engine.data_task(task, &executable).await
+}
+#[tauri::command]
 async fn tools(state: State<'_, Arc<Desktop>>) -> Result<Value> {
     let file = state.engine.confdir.join("desktop-tools.json");
     if !file.exists() {
@@ -379,6 +384,7 @@ pub fn run() {
             platform,
             snapshot,
             control,
+            data_task,
             tools,
             save_tools,
             pick_local_file,

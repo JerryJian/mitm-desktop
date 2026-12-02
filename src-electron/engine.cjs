@@ -259,6 +259,30 @@ class ProxyEngine extends EventEmitter {
       })
     })
   }
+  dataTask(task, executable = '') {
+    return new Promise((resolve, reject) => {
+      const child = spawn(findExecutable(executable, this.vendorDir), [
+        '-n', '-q', '--set', `confdir=${this.confdir}`, '-s', path.join(path.dirname(this.addonPath), 'desktop_worker.py'),
+      ], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+      let stdout = '', stderr = ''
+      const timer = setTimeout(() => child.kill(), 30000)
+      child.stdout.on('data', data => { stdout += data.toString() })
+      child.stderr.on('data', data => { stderr = (stderr + data.toString()).slice(-4000) })
+      child.stdin.on('error', () => {})
+      child.on('error', error => { clearTimeout(timer); reject(error) })
+      child.on('close', () => {
+        clearTimeout(timer)
+        try {
+          const line = stdout.split('\n').find(line => line.startsWith('@mitm-worker:'))
+          if (!line) throw new Error(stderr || '离线操作失败或超时。')
+          const value = JSON.parse(line.slice('@mitm-worker:'.length))
+          if (value.error) throw new Error(value.error)
+          resolve(value.result)
+        } catch (error) { reject(error) }
+      })
+      child.stdin.end(JSON.stringify(task) + '\n')
+    })
+  }
 
   clear() { this.flows.clear() }
   snapshot() { return { state: this.state, flows: [...this.flows.values()], logs: this.logs, jobs: [...this.jobs.values()] } }

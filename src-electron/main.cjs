@@ -79,6 +79,7 @@ app.whenReady().then(async () => {
   })
   handle('proxy:snapshot', () => engine.snapshot())
   handle('proxy:control', command => engine.control(command))
+  handle('proxy:data-task', task => engine.dataTask(task, settings.executable))
   handle('tools:get', () => loadTools(confdir))
   handle('tools:save', tools => saveTools(engine, tools))
   handle('tools:pick-file', async () => {

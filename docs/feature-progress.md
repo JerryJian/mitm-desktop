@@ -16,7 +16,7 @@
 - [x] 图片、表单、Protobuf 内容视图（Protobuf 无 schema，gRPC 支持未压缩完整帧）
 - [ ] 服务端重放配置与录制响应操作
 - [x] Sticky Cookie / Auth、缓存与压缩快捷设置
-- [ ] 列表 mitmproxy 表达式过滤
+- [x] 列表 mitmproxy 表达式过滤（当前会话快照，使用真实引擎解析）
 - [ ] 原生流文件读写操作
 - [ ] TLS 密钥导出入口
 - [x] 代理认证及域名规则编辑器

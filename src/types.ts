@@ -1,4 +1,6 @@
 export type Header = [string, string]
+export interface DataTask { operation: 'filter'; expression: string; flows: Flow[] }
+export interface DataResult { ids?: string[]; flows?: Flow[]; content?: string }
 export interface Message {
   headers: Header[]
   httpVersion: string

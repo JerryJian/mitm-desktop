@@ -1,4 +1,4 @@
-import type { ControlCommand, ControlResult, EngineOptions, Flow, Log, ProxyState, ReplayJob, Settings, ToolConfig } from '../types'
+import type { ControlCommand, ControlResult, DataTask, DataResult, EngineOptions, Flow, Log, ProxyState, ReplayJob, Settings, ToolConfig } from '../types'
 
 /** OS operations available to the shared Vue workspace.
  * Implementations own transport, dialogs, storage, subprocesses and event cleanup.
@@ -15,6 +15,7 @@ export interface DesktopAPI {
   readDataFile(): Promise<{ name: string; content: string } | null>
   saveDataFile(name: string, content: string): Promise<string | null>
   importFlows(flows: Flow[]): Promise<void>
+  dataTask(task: DataTask): Promise<DataResult>
   onJob(callback: (job: ReplayJob) => void): () => void
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>

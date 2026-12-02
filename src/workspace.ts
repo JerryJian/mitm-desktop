@@ -22,6 +22,15 @@ export function useWorkspace() {
   const host = ref<string | null>(null)
   const scope = ref('all')
   const query = ref('')
+  const expression = ref('')
+  const expressionIds = ref<Set<string> | null>(null)
+  function applyExpression() { return run(async () => {
+    if (!expression.value.trim()) { expressionIds.value = null; return }
+    if (!desktop) throw new Error('表达式过滤需要本地 mitmproxy 引擎。')
+    const result = await desktop.dataTask({ operation: 'filter', expression: expression.value, flows: flows.value })
+    expressionIds.value = new Set(result.ids)
+    notify('已筛选当前会话快照；新流量到达后可再次点击应用。')
+  }) }
   const filter = ref('all')
   const view = ref('structure')
   const starred = ref(new Set<string>())
@@ -61,7 +70,7 @@ export function useWorkspace() {
     try { await action() } catch (error) { notify(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '') : String(error)) }
     finally { busy.value = false }
   }
-  function resetFilters() { host.value = null; scope.value = 'all'; query.value = ''; filter.value = 'all' }
+  function resetFilters() { host.value = null; scope.value = 'all'; query.value = ''; filter.value = 'all'; expression.value = ''; expressionIds.value = null }
   function loadDemo() {
     if (running.value || transitioning.value) { notify('请先停止抓包，再浏览示例。'); return }
     clearPending()
@@ -153,6 +162,7 @@ export function useWorkspace() {
   const scoped = computed(() => {
     const search = query.value.trim().toLowerCase()
     const filtered = flows.value.filter(flow => {
+      if (expressionIds.value && !expressionIds.value.has(flow.id)) return false
       if (host.value && flow.request.host !== host.value) return false
       if (scope.value === 'errors' && !flow.error && (flow.response?.statusCode || 0) < 400) return false
       if (scope.value === 'starred' && !starred.value.has(flow.id)) return false
@@ -271,5 +281,5 @@ export function useWorkspace() {
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
     fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
     compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-    cancelReplay, compareSelected, selectById, openHar }
+    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression }
 }

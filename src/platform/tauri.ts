@@ -17,6 +17,7 @@ export async function createTauriAdapter(): Promise<DesktopAPI> {
     platform: await invoke<string>('platform'), runtime: 'tauri',
     snapshot: () => invoke('snapshot'), start: () => invoke('start'), stop: () => invoke('stop'),
     control: command => invoke('control', { command }),
+    dataTask: task => invoke('data_task', { task }),
     tools: () => invoke('tools'),
     saveTools: value => invoke('save_tools', { value }),
     pickLocalFile: () => invoke('pick_local_file'),
