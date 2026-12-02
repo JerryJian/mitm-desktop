@@ -30,7 +30,8 @@
     "test:virtual": "node --test tests/virtual-table.test.cjs",
     "test:tauri": "node --test tests/tauri.test.cjs",
     "test:release": "node --test tests/release.test.mjs",
-    "test:debug": "node --test tests/debug-tools.test.cjs tests/debug-ui.test.cjs"
+    "test:debug": "node --test tests/debug-tools.test.cjs tests/debug-ui.test.cjs",
+    "test:system-proxy": "node --test tests/system-proxy.test.cjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
@@ -61,7 +62,7 @@
     "directories": { "output": "release" },
     "files": ["dist/**/*", "src-electron/**/*", "build/icon.*", "LICENSE", "package.json"],
     "extraResources": [
-      { "from": "proxy", "to": "proxy", "filter": ["**/*.py"] },
+      { "from": "proxy", "to": "proxy", "filter": ["**/*.py", "**/*.ps1"] },
       { "from": "vendor", "to": "vendor", "filter": ["**/*", "!README.md"] }
     ],
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico" },

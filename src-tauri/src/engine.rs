@@ -198,7 +198,7 @@ impl Engine {
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or("无 stdin")?));
         let (stop_tx, stop_rx) = oneshot::channel();
         let (done_tx, done_rx) = watch::channel(false);
-        let (ready_tx, ready_rx) = oneshot::channel::<()>();
+        let (ready_tx, ready_rx) = oneshot::channel::<Result<()>>();
         {
             let mut inner = self.inner.lock().await;
             inner.stop = Some(stop_tx);
@@ -215,10 +215,29 @@ impl Engine {
         let stdout_task = tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             let mut ready_tx = Some(ready_tx);
+            let mut system_proxy = None;
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Some(data) = line.strip_prefix("@mitm-desktop:") {
                     match serde_json::from_str::<Value>(data) {
                         Ok(event) if event["type"] == "ready" => {
+                            if ready_tx.is_none() {
+                                continue;
+                            }
+                            match crate::system_proxy::SystemProxy::start(
+                                &reader_settings,
+                                &reader.resources,
+                                &reader.confdir,
+                            )
+                            .await
+                            {
+                                Ok(helper) => system_proxy = helper,
+                                Err(error) => {
+                                    if let Some(tx) = ready_tx.take() {
+                                        let _ = tx.send(Err(error));
+                                    }
+                                    continue;
+                                }
+                            }
                             ready_flag.store(true, Ordering::SeqCst);
                             reader
                                 .update(
@@ -227,7 +246,7 @@ impl Engine {
                                 )
                                 .await;
                             if let Some(tx) = ready_tx.take() {
-                                let _ = tx.send(());
+                                let _ = tx.send(Ok(()));
                             }
                         }
                         Ok(event) if event["type"] == "flow" => {
@@ -271,6 +290,13 @@ impl Engine {
                     reader.log(&reader_app, line).await;
                 }
             }
+            if let Some(helper) = system_proxy {
+                if let Err(error) = helper.stop().await {
+                    reader.log(&reader_app, error.clone()).await;
+                    return Err(error);
+                }
+            }
+            Ok::<(), String>(())
         });
         let (reader, reader_app) = (self.clone(), app.clone());
         let stderr_task = tokio::spawn(async move {
@@ -295,10 +321,16 @@ impl Engine {
                     (result, true)
                 }
             };
-            let _ = stdout_task.await;
+            let proxy_error = match stdout_task.await {
+                Ok(Err(error)) => Some(error),
+                Err(error) => Some(error.to_string()),
+                _ => None,
+            };
             let _ = stderr_task.await;
             let success = result.is_ok_and(|status| status.success());
-            let next = if stopped || (success && has_ready.load(Ordering::SeqCst)) {
+            let next = if let Some(error) = proxy_error {
+                config::state("error", &settings, Some(&error))
+            } else if stopped || (success && has_ready.load(Ordering::SeqCst)) {
                 config::state("stopped", &settings, None)
             } else {
                 let message = engine
@@ -339,7 +371,11 @@ impl Engine {
             let _ = done_tx.send(true);
         });
         match tokio::time::timeout(std::time::Duration::from_secs(30), ready_rx).await {
-            Ok(Ok(())) => Ok(self.inner.lock().await.state.clone()),
+            Ok(Ok(Ok(()))) => Ok(self.inner.lock().await.state.clone()),
+            Ok(Ok(Err(error))) => {
+                self.stop().await?;
+                Err(error)
+            }
             _ => {
                 self.stop().await?;
                 let inner = self.inner.lock().await;

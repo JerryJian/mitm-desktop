@@ -9,6 +9,7 @@ const { normalizeNativeOptions } = require('./options.cjs')
 const fs = require('node:fs/promises')
 const { harUrl } = require('./session.cjs')
 const { randomUUID } = require('node:crypto')
+const { SystemProxy } = require('./system-proxy.cjs')
 
 const PREFIX = '@mitm-desktop:'
 
@@ -80,6 +81,7 @@ class ProxyEngine extends EventEmitter {
     this.addonPath = addonPath
     this.vendorDir = vendorDir
     this.confdir = confdir
+    this.systemProxy = new SystemProxy({ script: path.join(path.dirname(addonPath), 'system_proxy.ps1'), confdir })
     this.child = null
     this.flows = new Map()
     this.state = { status: 'stopped', port: 8080, error: null, executable: '' }
@@ -135,6 +137,9 @@ class ProxyEngine extends EventEmitter {
       let settled = false
       let ready = false
       let stderr = ''
+      let readyTask = Promise.resolve()
+      let finishClose
+      this.closed = new Promise(resolve => { finishClose = resolve })
       const child = spawn(command, [
         '-q', ...modeArgs,
         '--set', `confdir=${this.confdir}`,
@@ -169,10 +174,21 @@ class ProxyEngine extends EventEmitter {
         try {
           const event = JSON.parse(line.slice(PREFIX.length))
           if (event.type === 'ready') {
-            clearTimeout(timer)
+            if (ready) return
             ready = true
-            this.update({ status: 'running' })
-            if (!settled) { settled = true; resolve(this.state) }
+            readyTask = (async () => {
+              try {
+                await this.systemProxy.start({ port, ...modes, systemProxy: modes.captureProxy && modes.systemProxy })
+                clearTimeout(timer)
+                if (this.state.status !== 'starting') return
+                this.update({ status: 'running' })
+                if (!settled) { settled = true; resolve(this.state) }
+              } catch (error) {
+                clearTimeout(timer)
+                fail(error.message)
+                child.stdin.end('@mitm-desktop:shutdown\n')
+              }
+            })()
           } else if (event.type === 'flow') this.accept(event.flow)
           else if (event.type === 'job') { this.jobs.set(event.job.id, event.job); this.emit('job', event.job) }
           else if (event.type === 'command') {
@@ -193,8 +209,11 @@ class ProxyEngine extends EventEmitter {
         clearTimeout(timer)
         fail(error.code === 'ENOENT' ? '未找到 mitmdump。请安装 mitmproxy 或在设置中指定其路径。' : error.message)
       })
-      child.on('close', code => {
+      child.on('close', async code => {
         clearTimeout(timer)
+        await readyTask
+        let restoreError
+        try { await this.systemProxy.stop() } catch (error) { restoreError = error.message; this.log(restoreError) }
         lines.close()
         for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('引擎已退出。')) }
         this.pending.clear()
@@ -205,23 +224,26 @@ class ProxyEngine extends EventEmitter {
         }
         if (runtimeDirectory) fs.rm(runtimeDirectory, { recursive: true, force: true }).catch(error => this.log(error.message))
         if (this.child === child) this.child = null
-        if (this.state.status === 'stopping') this.update({ status: 'stopped', error: null })
+        if (restoreError) fail(restoreError)
+        else if (this.state.status === 'stopping') this.update({ status: 'stopped', error: null })
         else if (ready && code === 0) this.update({ status: 'stopped', error: null })
         else if (this.state.status !== 'error') fail(stderr.trim() || `mitmdump 意外退出 (${code})。`)
         if (!ready && !settled) fail(stderr.trim() || 'mitmdump 未能启动。')
+        finishClose()
       })
     })
   }
 
   async stop() {
     const child = this.child
-    if (!child) { this.update({ status: 'stopped', error: null }); return this.state }
+    if (!child) { await this.systemProxy.stop(); this.update({ status: 'stopped', error: null }); return this.state }
     this.update({ status: 'stopping' })
     await new Promise(resolve => {
       const timer = setTimeout(() => child.kill(), 5000)
       child.once('close', () => { clearTimeout(timer); resolve() })
       child.stdin.end('@mitm-desktop:shutdown\n')
     })
+    await this.closed
     return this.state
   }
 

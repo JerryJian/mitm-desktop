@@ -1,6 +1,7 @@
 mod config;
 mod engine;
 mod session;
+mod system_proxy;
 mod tools;
 
 use config::{Result, Settings};

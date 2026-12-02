@@ -1,11 +1,16 @@
 function captureSettings(value) {
   const captureProxy = value.captureProxy ?? true
   const captureLocal = value.captureLocal ?? false
+  const systemProxy = value.systemProxy ?? false
   const localTargets = value.localTargets ?? ''
   const upstreamEnabled = value.upstreamEnabled ?? false
   const upstreamUrl = value.upstreamUrl ?? 'http://127.0.0.1:7890'
   const listenHost = value.listenHost ?? '127.0.0.1'
   const extraModes = value.extraModes ?? []
+  if (typeof systemProxy !== 'boolean') throw new Error('无效的系统代理设置。')
+  if (systemProxy && captureProxy && !['127.0.0.1', 'localhost', '0.0.0.0', '::1', '::', '[::1]', '[::]'].includes(listenHost)) {
+    throw new Error('自动系统代理需要监听本机地址或所有接口。')
+  }
   if (typeof listenHost !== 'string' || !listenHost.trim() || listenHost.length > 255 || /[\s\0]/.test(listenHost) ||
       !Array.isArray(extraModes) || extraModes.length > 16 ||
       extraModes.some(mode => typeof mode !== 'string' || !mode.trim() || mode.length > 2048 || /[\r\n\0]/.test(mode))) {
@@ -35,7 +40,7 @@ function captureSettings(value) {
     }
     normalizedUrl = url.origin
   }
-  return { captureProxy, captureLocal, localTargets: targets.join(','), upstreamEnabled, upstreamUrl: normalizedUrl, listenHost, extraModes: extraModes.map(mode => mode.trim()) }
+  return { captureProxy, captureLocal, systemProxy, localTargets: targets.join(','), upstreamEnabled, upstreamUrl: normalizedUrl, listenHost, extraModes: extraModes.map(mode => mode.trim()) }
 }
 
 function captureArgs(settings) {

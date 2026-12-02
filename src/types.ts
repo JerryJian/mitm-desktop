@@ -68,6 +68,7 @@ export interface Settings {
   port: number
   executable: string
   captureProxy: boolean
+  systemProxy: boolean
   captureLocal: boolean
   localTargets: string
   upstreamEnabled: boolean

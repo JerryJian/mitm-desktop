@@ -9,7 +9,7 @@ const { loadTools, saveTools } = require('./tools.cjs')
 
 let window
 let engine
-let settings = { port: 8080, executable: '', captureProxy: false, captureLocal: true, localTargets: '', upstreamEnabled: false, upstreamUrl: 'http://127.0.0.1:7890', listenHost: '127.0.0.1', extraModes: [], nativeOptions: {} }
+let settings = { port: 8080, executable: '', captureProxy: false, captureLocal: true, systemProxy: false, localTargets: '', upstreamEnabled: false, upstreamUrl: 'http://127.0.0.1:7890', listenHost: '127.0.0.1', extraModes: [], nativeOptions: {} }
 let quitting = false
 const isDev = !app.isPackaged && process.argv.includes('--dev')
 const resources = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..')
@@ -191,8 +191,11 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); else engine?.stop() })
 app.on('before-quit', event => {
-  if (!engine?.child || quitting) return
+  if (!engine || quitting) return
   event.preventDefault()
   quitting = true
-  engine.stop().finally(() => app.quit())
+  engine.stop().then(() => app.quit()).catch(error => {
+    quitting = false
+    dialog.showErrorBox('无法恢复系统代理', error.message)
+  })
 })

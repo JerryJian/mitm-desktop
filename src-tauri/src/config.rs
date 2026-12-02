@@ -19,6 +19,7 @@ pub struct Settings {
     pub port: u16,
     pub executable: String,
     pub capture_proxy: bool,
+    pub system_proxy: bool,
     pub capture_local: bool,
     pub local_targets: String,
     pub upstream_enabled: bool,
@@ -33,6 +34,7 @@ impl Default for Settings {
             port: 8080,
             executable: String::new(),
             capture_proxy: false,
+            system_proxy: false,
             capture_local: true,
             local_targets: String::new(),
             upstream_enabled: false,
@@ -45,6 +47,21 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn validate(mut self) -> Result<Self> {
+        if self.system_proxy
+            && self.capture_proxy
+            && ![
+                "127.0.0.1",
+                "localhost",
+                "0.0.0.0",
+                "::1",
+                "::",
+                "[::1]",
+                "[::]",
+            ]
+            .contains(&self.listen_host.as_str())
+        {
+            return Err("自动系统代理需要监听本机地址或所有接口。".into());
+        }
         if self.port < 1024 {
             return Err("端口必须在 1024–65535 之间。".into());
         }
@@ -233,6 +250,32 @@ pub fn validate_options(values: &Map<String, Value>, schema: &Value) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn system_proxy_defaults_off_and_requires_a_local_listener() {
+        assert!(!Settings::default().system_proxy);
+        let settings: Settings = serde_json::from_value(json!({"captureProxy":true})).unwrap();
+        assert!(!settings.system_proxy);
+        assert!(
+            Settings {
+                system_proxy: true,
+                capture_proxy: true,
+                listen_host: "192.0.2.1".into(),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            Settings {
+                system_proxy: true,
+                capture_proxy: true,
+                listen_host: "0.0.0.0".into(),
+                ..Default::default()
+            }
+            .validate()
+            .is_ok()
+        );
+    }
     #[test]
     fn modes_validate_and_match_desktop_contract() {
         let mut settings = Settings::default();

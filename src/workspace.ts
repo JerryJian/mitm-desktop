@@ -10,7 +10,7 @@ import { emptyTools, requestForReplay } from './debug'
 export function useWorkspace() {
   const flows = shallowRef<Flow[]>([])
   const state = ref<ProxyState>({ status: 'stopped', port: 8080, error: null, executable: '' })
-  const settings = ref<Settings>({ port: 8080, executable: '', captureProxy: false, captureLocal: true,
+  const settings = ref<Settings>({ port: 8080, executable: '', captureProxy: false, captureLocal: true, systemProxy: false,
     localTargets: '', upstreamEnabled: false, upstreamUrl: 'http://127.0.0.1:7890',
     listenHost: '127.0.0.1', extraModes: [], nativeOptions: {} })
   const draft = ref<Settings>(JSON.parse(JSON.stringify(settings.value)))
