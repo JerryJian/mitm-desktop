@@ -2,6 +2,9 @@ function captureSettings(value) {
   const captureProxy = value.captureProxy ?? true
   const captureLocal = value.captureLocal ?? false
   const systemProxy = value.systemProxy ?? false
+  const tlsKeyLog = value.tlsKeyLog ?? ''
+  if (typeof tlsKeyLog !== 'string' || tlsKeyLog.length > 4096 || /[\r\n\0]/.test(tlsKeyLog) ||
+      (tlsKeyLog && !require('node:path').isAbsolute(tlsKeyLog))) throw new Error('TLS 密钥日志必须使用绝对路径。')
   const localTargets = value.localTargets ?? ''
   const upstreamEnabled = value.upstreamEnabled ?? false
   const upstreamUrl = value.upstreamUrl ?? 'http://127.0.0.1:7890'
@@ -40,7 +43,7 @@ function captureSettings(value) {
     }
     normalizedUrl = url.origin
   }
-  return { captureProxy, captureLocal, systemProxy, localTargets: targets.join(','), upstreamEnabled, upstreamUrl: normalizedUrl, listenHost, extraModes: extraModes.map(mode => mode.trim()) }
+  return { captureProxy, captureLocal, systemProxy, tlsKeyLog, localTargets: targets.join(','), upstreamEnabled, upstreamUrl: normalizedUrl, listenHost, extraModes: extraModes.map(mode => mode.trim()) }
 }
 
 function captureArgs(settings) {

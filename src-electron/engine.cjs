@@ -156,6 +156,7 @@ class ProxyEngine extends EventEmitter {
           ...process.env, PYTHONIOENCODING: 'utf-8',
           MITM_DESKTOP_UPSTREAM_PROXY: modes.upstreamEnabled ? modes.upstreamUrl : '',
           MITM_DESKTOP_NATIVE_OPTIONS_FILE: optionsFile,
+          ...(modes.tlsKeyLog ? { MITMPROXY_SSLKEYLOGFILE: modes.tlsKeyLog } : {}),
         },
       })
       this.child = child

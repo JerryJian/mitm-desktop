@@ -149,6 +149,9 @@ impl Engine {
                 .map_err(|e| e.to_string())?;
         }
         let mut cmd = command(executable);
+        if !settings.tls_key_log.is_empty() {
+            cmd.env("MITMPROXY_SSLKEYLOGFILE", &settings.tls_key_log);
+        }
         cmd.arg("-q").args(args).args([
             "--set",
             &format!("confdir={}", self.confdir.display()),

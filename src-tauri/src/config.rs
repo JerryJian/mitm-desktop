@@ -20,6 +20,7 @@ pub struct Settings {
     pub executable: String,
     pub capture_proxy: bool,
     pub system_proxy: bool,
+    pub tls_key_log: String,
     pub capture_local: bool,
     pub local_targets: String,
     pub upstream_enabled: bool,
@@ -35,6 +36,7 @@ impl Default for Settings {
             executable: String::new(),
             capture_proxy: false,
             system_proxy: false,
+            tls_key_log: String::new(),
             capture_local: true,
             local_targets: String::new(),
             upstream_enabled: false,
@@ -47,6 +49,13 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn validate(mut self) -> Result<Self> {
+        if self.tls_key_log.len() > 4096
+            || self.tls_key_log.contains(['\r', '\n', '\0'])
+            || (!self.tls_key_log.is_empty()
+                && !std::path::Path::new(&self.tls_key_log).is_absolute())
+        {
+            return Err("TLS 密钥日志必须使用绝对路径。".into());
+        }
         if self.system_proxy
             && self.capture_proxy
             && ![

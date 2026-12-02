@@ -74,6 +74,7 @@ export interface Settings {
   executable: string
   captureProxy: boolean
   systemProxy: boolean
+  tlsKeyLog?: string
   captureLocal: boolean
   localTargets: string
   upstreamEnabled: boolean

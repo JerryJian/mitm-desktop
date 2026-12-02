@@ -45,7 +45,8 @@ for (const useUpstream of [false, true]) test(`HTTPS CONNECT validates the local
   await once(portServer, 'listening')
   const port = portServer.address().port
   await new Promise(resolve => portServer.close(resolve))
-  await engine.start({ port, upstreamEnabled: useUpstream, upstreamUrl: `http://127.0.0.1:${upstream.address().port}` })
+  const keylog = path.join(confdir, 'tls-keys.log')
+  await engine.start({ port, upstreamEnabled: useUpstream, upstreamUrl: `http://127.0.0.1:${upstream.address().port}`, tlsKeyLog: keylog })
   const ca = await readFile(path.join(confdir, 'mitmproxy-ca-cert.pem'))
   const result = await new Promise((resolve, reject) => {
     const connect = http.request({ host: '127.0.0.1', port, method: 'CONNECT', path: 'example.com:443' })
@@ -77,4 +78,6 @@ for (const useUpstream of [false, true]) test(`HTTPS CONNECT validates the local
   assert.equal(flow.response.statusCode, 200)
   assert.match(Buffer.from(flow.response.body, 'base64').toString(), /Example Domain/)
   assert.equal(tunnels.length > 0, useUpstream)
+  await engine.stop()
+  assert.match(await readFile(keylog, 'utf8'), /(?:CLIENT_HANDSHAKE_TRAFFIC_SECRET|CLIENT_RANDOM)/)
 })
