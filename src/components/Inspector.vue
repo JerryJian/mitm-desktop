@@ -7,6 +7,7 @@ import JsonCode from './JsonCode.vue'
 import WebSocketMessages from './WebSocketMessages.vue'
 import { desktop } from '../desktop'
 import ContentPreview from './ContentPreview.vue'
+import ProtocolMessages from './ProtocolMessages.vue'
 const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean }>()
 const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
@@ -25,6 +26,7 @@ async function saveBody() {
 const tabs = computed(() => [
   ['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时'],
   ...(props.flow?.websocket ? [['websocket', '消息']] : []),
+  ...(props.flow?.protocolData?.messages ? [['protocol', '数据消息']] : []),
 ])
 const message = computed(() => props.flow?.[side.value])
 const bodyText = computed(() => message.value ? format.value === 'hex' ? hexBody(message.value) : format.value === 'pretty' ? prettyBody(message.value) : decodeBody(message.value) : '')
@@ -73,6 +75,7 @@ const timings = computed(() => {
         </template>
         <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>
         <WebSocketMessages v-if="tab === 'websocket' && flow.websocket" :flow="flow" @copy="emit('copy', $event)" />
+        <ProtocolMessages v-if="tab === 'protocol'" :flow="flow" @copy="emit('copy', $event)" />
       </div>
     </template>
   </aside>

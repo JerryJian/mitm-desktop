@@ -177,5 +177,29 @@ class DesktopBridge:
     def dns_error(self, flow):
         self.snapshot(flow)
 
+    def tcp_start(self, flow):
+        self.snapshot(flow)
+
+    def tcp_message(self, flow):
+        self.snapshot(flow)
+
+    def tcp_end(self, flow):
+        self.snapshot(flow)
+
+    def tcp_error(self, flow):
+        self.snapshot(flow)
+
+    def udp_start(self, flow):
+        self.snapshot(flow)
+
+    def udp_message(self, flow):
+        self.snapshot(flow)
+
+    def udp_end(self, flow):
+        self.snapshot(flow)
+
+    def udp_error(self, flow):
+        self.snapshot(flow)
+
 
 addons = [DesktopBridge()]

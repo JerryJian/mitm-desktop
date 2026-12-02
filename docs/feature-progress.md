@@ -11,7 +11,7 @@
 - [x] SOCKS5 配置
 - [x] WireGuard / TUN / 透明代理配置及指引
 - [x] DNS 会话展示及配置
-- [ ] TCP / UDP 会话展示
+- [x] TCP / UDP 会话展示
 - [ ] WebSocket 注入、修改、丢弃
 - [x] 图片、表单、Protobuf 内容视图（Protobuf 无 schema，gRPC 支持未压缩完整帧）
 - [x] 服务端重放配置与录制响应操作

@@ -11,6 +11,15 @@ const dnsPort = ref(5353)
 const wgPort = ref(51820)
 const tunName = ref('mitm-tun')
 const transparentPort = ref(8083)
+const rawTarget = ref('tcp://127.0.0.1:9000')
+const rawPort = ref(9001)
+function addRaw() {
+  try {
+    const url = new URL(rawTarget.value)
+    if (!['tcp:', 'tls:', 'udp:', 'dtls:', 'quic:', 'http3:'].includes(url.protocol) || !url.hostname || !url.port || url.username || url.password || !['', '/'].includes(url.pathname)) throw new Error('填写 tcp / tls / udp / dtls / quic / http3 地址和端口。')
+    addPortMode(`reverse:${rawTarget.value.replace(/\/$/, '')}`, rawPort.value)
+  } catch (reason) { error.value = String(reason) }
+}
 function addTun() {
   if (!/^[a-zA-Z0-9_-]{1,15}$/.test(tunName.value)) { error.value = '接口名限 1–15 位字母、数字、下划线或连字符。'; return }
   const mode = `tun:${tunName.value}`
@@ -37,6 +46,11 @@ function reverse() {
 }
 </script>
 <template>
+  <details class="tool-rule"><summary>添加原始 TCP / UDP 反向代理</summary>
+    <label class="field-label">目标协议及地址<input v-model="rawTarget" placeholder="tcp://127.0.0.1:9000" /></label><label class="field-label">监听端口<input v-model.number="rawPort" type="number" /></label>
+    <button class="secondary" @click="addRaw">添加至附加模式</button><p class="debug-note">tcp / tls 捕获 TCP 数据块，udp / dtls 捕获 UDP 数据报。需要将客户端目标改为本工具监听端口；TLS / DTLS 解密需客户端信任 CA。</p>
+    <p v-if="error" class="notice error-notice">{{ error }}</p>
+  </details>
   <details class="tool-rule"><summary>添加 DNS 代理</summary>
     <label class="field-label">DNS 端口<input v-model.number="dnsPort" type="number" /></label>
     <label class="field-label">上游 DNS 服务器（每行一项，留空使用系统解析）<textarea :value="Array.isArray(model.nativeOptions.dns_name_servers) ? model.nativeOptions.dns_name_servers.join('\n') : ''" @input="model.nativeOptions.dns_name_servers = ($event.target as HTMLTextAreaElement).value.split('\n').filter(Boolean)" /></label>
