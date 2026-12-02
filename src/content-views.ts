@@ -1,3 +1,56 @@
+import type { Message } from './types'
+
+export type PreviewFormat = 'json' | 'text' | 'image' | 'form' | 'protobuf' | 'jwt'
+export const previewFormats: { value: PreviewFormat; label: string }[] = [
+  { value: 'json', label: 'JSON' }, { value: 'text', label: '文本' },
+  { value: 'image', label: '图片' }, { value: 'form', label: '表单' },
+  { value: 'protobuf', label: 'Protobuf / gRPC' }, { value: 'jwt', label: 'JWT' },
+]
+export function messageContentType(message?: Message | null) {
+  return message?.contentType || message?.headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] || ''
+}
+export function bodyString(message: Message) {
+  return new TextDecoder().decode(Uint8Array.from(atob(message.body), char => char.charCodeAt(0)))
+}
+export function detectPreview(message?: Message | null): PreviewFormat {
+  const mime = messageContentType(message).split(';')[0]!.trim().toLowerCase()
+  if (mime.includes('json')) return 'json'
+  if (mime.startsWith('image/')) return 'image'
+  if (mime.includes('form-urlencoded') || mime === 'multipart/form-data') return 'form'
+  if (mime.includes('protobuf') || mime.includes('proto') || mime.includes('grpc')) return 'protobuf'
+  if (mime === 'application/jwt' || mime.endsWith('+jwt') || mime === 'application/jose') return 'jwt'
+  if (message && (!mime || mime === 'text/plain')) {
+    try {
+      const text = bodyString(message).trim().replace(/^Bearer\s+/i, '')
+      if (/^[\w-]+\.[\w-]+\.[\w-]*$/.test(text)) { decodeJwt(text); return 'jwt' }
+      if (!mime && (text.startsWith('{') || text.startsWith('['))) { JSON.parse(text); return 'json' }
+    } catch { /* Content-Type is absent or payload is not a supported structured format. */ }
+  }
+  return 'text'
+}
+
+export function decodeJwt(source: string) {
+  const token = source.trim().replace(/^Bearer\s+/i, '')
+  const parts = token.split('.')
+  if (parts.length === 5) throw new Error('这是加密的 JWE，无法直接解码载荷。')
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts.every(part => /^[A-Za-z0-9_-]*$/.test(part))) throw new Error('JWT 应包含 Header.Payload.Signature 三段 Base64URL 数据。')
+  function json(part: string) {
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')), char => char.charCodeAt(0))
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('JWT Header 和 Payload 必须是 JSON 对象。')
+    return value as Record<string, unknown>
+  }
+  return { header: json(parts[0]), payload: json(parts[1]), signature: parts[2]!, verified: false }
+}
+
+export function previewText(message: Message, format: PreviewFormat) {
+  const text = bodyString(message)
+  if (format === 'json') return JSON.stringify(JSON.parse(text), null, 2)
+  if (format === 'jwt') return JSON.stringify(decodeJwt(text), null, 2)
+  return text
+}
+
 export function protobufFields(bytes: Uint8Array) {
   let offset = 0
   function varint() {
@@ -36,7 +89,7 @@ export function protobufFields(bytes: Uint8Array) {
 }
 
 export function formFields(text: string, contentType: string): [string, string][] {
-  if (contentType.includes('application/x-www-form-urlencoded')) return [...new URLSearchParams(text)]
+  if (contentType.toLowerCase().includes('application/x-www-form-urlencoded')) return [...new URLSearchParams(text)]
   const boundary = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
   if (!boundary) throw new Error('Multipart 缺少 boundary。')
   return text.split('--' + (boundary[1] || boundary[2])).slice(1).filter(part => !part.startsWith('--')).map(part => {

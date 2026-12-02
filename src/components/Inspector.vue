@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeftRight, Code2, Copy, FileCode2, FileJson2, LockKeyhole, Star, X, Send, GitCompare } from '@lucide/vue'
+import { ArrowLeftRight, ChevronDown, ChevronUp, Code2, Copy, FileCode2, LockKeyhole, Star, X, Send, GitCompare } from '@lucide/vue'
 import type { Flow } from '../types'
-import { bytes, decodeBody, duration, elapsed, hexBody, prettyBody, toCurl } from '../utils'
-import JsonCode from './JsonCode.vue'
+import { bytes, decodeBody, duration, elapsed, hexBody, toCurl } from '../utils'
 import WebSocketMessages from './WebSocketMessages.vue'
 import { desktop } from '../desktop'
 import ContentPreview from './ContentPreview.vue'
 import ProtocolMessages from './ProtocolMessages.vue'
+import { detectPreview, previewFormats, previewText } from '../content-views'
+import type { PreviewFormat } from '../content-views'
 const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean }>()
 const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
 const tab = ref('body')
+const urlExpanded = ref(false)
+watch(() => props.flow?.id, () => { urlExpanded.value = false })
 watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
-const format = ref('pretty')
+const format = ref('preview')
+const previewFormat = ref<PreviewFormat | 'auto'>('auto')
 const fileError = ref('')
 const fileStatus = ref('')
 async function saveBody() {
@@ -31,7 +35,20 @@ const tabs = computed(() => [
   ...(props.flow?.protocolData?.messages ? [['protocol', '数据消息']] : []),
 ])
 const message = computed(() => props.flow?.[side.value])
-const bodyText = computed(() => message.value ? format.value === 'hex' ? hexBody(message.value) : format.value === 'pretty' ? prettyBody(message.value) : decodeBody(message.value) : '')
+const detectedFormat = computed(() => detectPreview(message.value))
+const activePreview = computed(() => previewFormat.value === 'auto' ? detectedFormat.value : previewFormat.value)
+const detectedLabel = computed(() => previewFormats.find(item => item.value === detectedFormat.value)?.label || '文本')
+watch([() => props.flow?.id, side], () => {
+  previewFormat.value = 'auto'; format.value = 'preview'; fileStatus.value = ''; fileError.value = ''
+})
+const bodyText = computed(() => {
+  if (!message.value) return ''
+  if (format.value === 'hex') return hexBody(message.value)
+  if (format.value === 'preview') {
+    try { return previewText(message.value, activePreview.value) } catch { /* copy the original text if preview cannot decode it */ }
+  }
+  return decodeBody(message.value)
+})
 const overview = computed(() => {
   const flow = props.flow
   if (!flow) return []
@@ -56,8 +73,9 @@ const timings = computed(() => {
     <div class="inspector-heading"><span><Code2 :size="16" /> 请求详情</span><div><button class="icon-button" :class="{ 'is-starred': starred }" title="收藏请求" :disabled="!flow" @click="emit('star')"><Star :size="15" :fill="starred ? 'currentColor' : 'none'" /></button><button class="icon-button" title="关闭详情" @click="emit('close')"><X :size="16" /></button></div></div>
     <div v-if="!flow" class="inspector-empty"><ArrowLeftRight :size="32" /><h3>请求检查器</h3><p>选择一条请求，查看报文头、正文与耗时。</p></div>
     <template v-else>
-      <div class="inspector-url"><div class="request-meta"><span class="method" :class="`method-${flow.request.method.toLowerCase()}`">{{ flow.request.method }}</span><span class="protocol"><LockKeyhole :size="11" /> {{ flow.request.scheme.toUpperCase() }}</span><span>{{ flow.request.httpVersion }}</span></div>
-        <div class="url-text">{{ flow.request.url }}</div><div class="url-actions"><span class="status-text" :class="{ 'danger-text': flow.error || (flow.response?.statusCode || 0) >= 400 }"><span class="tiny-dot" />{{ flow.error ? '请求失败' : flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应…' }}</span><button class="text-button" @click="emit('copy', toCurl(flow), 'cURL 已复制（Bash / zsh 格式）')"><Copy :size="12" /> 复制 cURL</button></div>
+      <div class="inspector-url"><div class="request-summary"><div class="request-meta"><span class="method" :class="`method-${flow.request.method.toLowerCase()}`">{{ flow.request.method }}</span><span class="protocol"><LockKeyhole :size="11" /> {{ flow.request.scheme.toUpperCase() }}</span><span class="request-version">{{ flow.request.httpVersion }}</span></div>
+        <div class="url-actions"><span class="status-text" :title="flow.error || (flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应…')" :class="{ 'danger-text': flow.error || (flow.response?.statusCode || 0) >= 400 }"><span class="tiny-dot" />{{ flow.error ? '请求失败' : flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应…' }}</span><button class="text-button" @click="emit('copy', toCurl(flow), 'cURL 已复制（Bash / zsh 格式）')"><Copy :size="12" /> 复制 cURL</button></div></div>
+        <div class="request-url-row"><div id="inspector-request-url" class="url-text" :class="{ expanded: urlExpanded }" tabindex="0">{{ flow.request.url }}</div><button class="icon-button url-toggle" :title="urlExpanded ? '收起地址' : '展开地址'" :aria-label="urlExpanded ? '收起地址' : '展开地址'" :aria-expanded="urlExpanded" aria-controls="inspector-request-url" @click="urlExpanded = !urlExpanded"><ChevronUp v-if="urlExpanded" :size="14" /><ChevronDown v-else :size="14" /></button></div>
       </div>
       <div class="inspector-debug-actions"><button class="text-button" :disabled="!running || busy || !!flow.websocket || flow.request.method === 'CONNECT'" @click="emit('edit')"><Send :size="13" />编辑重发</button><button class="text-button" @click="emit('compare')"><GitCompare :size="14" />{{ hasCompareBase ? '与基准对比' : '设为对比基准' }}</button><span v-if="flow.replayJobId" class="debug-note">重放请求</span></div>
       <div v-if="flow.breakpoint" class="breakpoint-bar"><strong>{{ flow.breakpoint === 'request' ? '请求已暂停' : '响应已暂停' }}</strong><button :disabled="busy || !running" @click="emit('release')">继续</button><button :disabled="busy || !running" @click="emit('editBreakpoint')">修改后放行</button><button class="danger-text" :disabled="busy || !running" @click="emit('drop')">终止</button></div>
@@ -68,12 +86,11 @@ const timings = computed(() => {
         <div v-if="tab === 'headers'" class="headers-view"><div class="section-title"><span>{{ side === 'response' ? '响应报文头' : '请求报文头' }}</span><button class="icon-button" title="复制报文头" :disabled="!message?.headers.length" @click="emit('copy', (message?.headers || []).map(([k, v]) => `${k}: ${v}`).join('\n'))"><Copy :size="13" /></button></div>
           <table v-if="message?.headers.length" class="headers-table" :aria-label="side === 'response' ? '响应报文头' : '请求报文头'"><colgroup><col class="header-name-column" /><col /></colgroup><thead><tr><th scope="col">名称</th><th scope="col">值</th></tr></thead><tbody><tr v-for="([key, value], i) in message.headers" :key="i" class="header-entry"><th scope="row"><code>{{ key }}</code></th><td><code>{{ value }}</code></td></tr></tbody></table><div v-else class="muted-note">{{ message ? '此报文没有报文头。' : '尚未收到响应。' }}</div>
         </div>
-        <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['pretty', '格式化'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><button class="text-button" :disabled="!message || !desktop" @click="saveBody">正文另存为</button><span><FileJson2 v-if="message?.contentType.includes('json')" :size="12" />{{ message?.contentType.includes('json') ? 'JSON' : message?.contentType.split(';')[0]?.split('/').pop() || '文本' }}</span><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
+        <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['preview', '预览'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><button class="text-button" :disabled="!message || !desktop" @click="saveBody">正文另存为</button><select v-model="previewFormat" class="body-format-select" aria-label="正文预览格式" :disabled="!message" @change="format = 'preview'"><option value="auto">自动（{{ detectedLabel }}）</option><option v-for="item in previewFormats" :key="item.value" :value="item.value">{{ item.label }}</option></select><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
           <p v-if="fileError" class="notice error-notice">{{ fileError }}</p>
           <p v-if="fileStatus" class="notice" role="status">{{ fileStatus }}</p>
           <div v-if="message?.truncated" class="notice">此旧会话的正文已被截断。</div>
-          <button class="text-button" :disabled="!message?.body" @click="format = format === 'preview' ? 'pretty' : 'preview'">{{ format === 'preview' ? '返回文本' : '图片 / 表单 / Protobuf 预览' }}</button>
-          <div v-if="message?.body" class="body-code"><ContentPreview v-if="format === 'preview'" :message="message" /><JsonCode v-else-if="format === 'pretty'" :text="bodyText" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
+          <div v-if="message?.body" class="body-code"><ContentPreview v-if="format === 'preview'" :message="message" :format="activePreview" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
           <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
         </template>
         <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>

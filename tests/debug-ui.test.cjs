@@ -130,10 +130,15 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await page.evaluate(() => window.desktop.stop())
 
   const harFile = path.join(profile, 'import.har')
+  const jwt = `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from('{"name":"张三","exp":1800000000}').toString('base64url')}.c2ln`
   await writeFile(harFile, JSON.stringify({ log: { entries: [{
     startedDateTime: '2026-01-01T00:00:00Z',
     request: { method: 'GET', url: 'http://imported.test/from-har', headers: [] },
     response: { status: 200, statusText: 'OK', headers: [], content: { mimeType: 'text/plain', text: 'HAR imported' } },
+  }, {
+    startedDateTime: '2026-01-01T00:00:01Z',
+    request: { method: 'POST', url: 'http://imported.test/format-ui', headers: [], postData: { mimeType: 'application/jwt', text: jwt } },
+    response: { status: 200, statusText: 'OK', headers: [], content: { mimeType: 'application/x-www-form-urlencoded', text: 'x=1&x=2' } },
   }] } }))
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
@@ -141,7 +146,22 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await page.getByRole('button', { name: '导入 HAR', exact: true }).click()
   await page.locator('.flow-table tbody tr').filter({ hasText: '/from-har' }).click()
   await page.locator('.body-code').filter({ hasText: 'HAR imported' }).waitFor()
-  assert.equal((await page.evaluate(() => window.desktop.snapshot())).flows.length, 1)
+  assert.equal((await page.evaluate(() => window.desktop.snapshot())).flows.length, 2)
+  await page.locator('.flow-table tbody tr').filter({ hasText: '/format-ui' }).click()
+  const formatSelect = page.getByRole('combobox', { name: '正文预览格式', exact: true })
+  assert.equal(await formatSelect.inputValue(), 'auto')
+  assert.equal(await formatSelect.locator('option:checked').textContent(), '自动（表单）')
+  assert.equal(await page.locator('.content-preview tbody tr').count(), 2)
+  await page.locator('.message-switch').getByRole('button', { name: '请求', exact: true }).click()
+  assert.equal(await formatSelect.locator('option:checked').textContent(), '自动（JWT）')
+  await page.getByText('JWT 仅解码展示，未验证签名。', { exact: true }).waitFor()
+  await page.locator('.content-preview').filter({ hasText: '张三' }).waitFor()
+  await page.locator('.format-switch').getByRole('button', { name: '原始', exact: true }).click()
+  assert.equal(await page.locator('.body-code > pre').textContent(), jwt)
+  await formatSelect.selectOption('jwt')
+  await page.locator('.content-preview').filter({ hasText: '张三' }).waitFor()
+  await page.locator('.message-switch').getByRole('button', { name: '响应', exact: true }).click()
+  assert.equal(await formatSelect.locator('option:checked').textContent(), '自动（表单）')
 
   await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
   await page.getByRole('tab', { name: '自动规则', exact: true }).click()

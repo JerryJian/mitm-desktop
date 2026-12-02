@@ -16,7 +16,28 @@
 .capture-options .tool-rule button { margin: 4px 6px 4px 0; }
 .content-preview pre, .websocket-view .tool-rule pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .settings-tabs { flex-wrap: wrap; gap: 8px 18px; }
-.search-row + .search-row { margin-top: 6px; }
+.body-toolbar { flex-wrap: wrap; gap: 6px; }
+.body-toolbar > div:last-child { margin-left: auto; min-width: 0; flex-wrap: nowrap; }
+.body-format-select { width: auto; max-width: 160px; min-width: 85px; padding: 3px 5px; border: 1px solid #dce5ed; border-radius: 3px; background: #fff; color: inherit; font: inherit; }
+.content-preview h4 { margin: 12px 0 6px; }
+.inspector-url { max-height: none; overflow: visible; flex-shrink: 0; }
+.request-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.request-summary .request-meta { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.request-summary .request-version { overflow: hidden; text-overflow: ellipsis; }
+.request-summary .url-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; margin: 0 0 0 auto; white-space: nowrap; }
+.request-summary .status-text { max-width: 110px; overflow: hidden; white-space: nowrap; }
+.request-summary .url-actions button { flex-shrink: 0; white-space: nowrap; }
+.request-url-row { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; min-width: 0; }
+.request-url-row .url-text { flex: 1 1 0; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.request-url-row .url-text.expanded { max-height: min(160px, 20vh); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; text-overflow: clip; scrollbar-width: auto; }
+.url-toggle { flex: 0 0 auto; width: 22px; height: 22px; }
+.search-controls { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.search-controls .search-row { min-width: 0; padding: 3px 10px; }
+.search-controls .search-input { display: flex; flex-wrap: nowrap; min-width: 0; }
+.search-controls .search-input input { flex: 1 1 0; width: 0; min-width: 0; }
+.search-controls .search-input button,
+.search-controls .search-input kbd,
+.search-controls .search-input > svg { flex: 0 0 auto; white-space: nowrap; }
 .settings-tabs button.active { color: #207b65; border-bottom: 2px solid #209678; }
 .tool-rule-list { margin-top: 12px; max-height: 49vh; overflow: auto; scrollbar-color: #c3d0dc transparent; }
 .tool-rule { padding: 10px 12px; margin: 7px 0; border: 1px solid #dce5ed; border-radius: 4px; background: #fafcfd; }
