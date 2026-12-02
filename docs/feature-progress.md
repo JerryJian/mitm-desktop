@@ -15,7 +15,7 @@
 - [ ] WebSocket 注入、修改、丢弃
 - [ ] 图片、表单、Protobuf 内容视图
 - [ ] 服务端重放配置与录制响应操作
-- [ ] Sticky Cookie / Auth、缓存与压缩快捷设置
+- [x] Sticky Cookie / Auth、缓存与压缩快捷设置
 - [ ] 列表 mitmproxy 表达式过滤
 - [ ] 原生流文件读写操作
 - [ ] TLS 密钥导出入口
