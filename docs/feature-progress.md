@@ -13,7 +13,7 @@
 - [ ] DNS 会话展示及配置
 - [ ] TCP / UDP 会话展示
 - [ ] WebSocket 注入、修改、丢弃
-- [ ] 图片、表单、Protobuf 内容视图
+- [x] 图片、表单、Protobuf 内容视图（Protobuf 无 schema，gRPC 支持未压缩完整帧）
 - [ ] 服务端重放配置与录制响应操作
 - [x] Sticky Cookie / Auth、缓存与压缩快捷设置
 - [ ] 列表 mitmproxy 表达式过滤
