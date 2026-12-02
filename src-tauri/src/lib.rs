@@ -1,5 +1,6 @@
 mod config;
 mod engine;
+mod files;
 mod session;
 mod system_proxy;
 mod tools;
@@ -359,6 +360,8 @@ pub fn run() {
             tools,
             save_tools,
             pick_local_file,
+            files::read_data_file,
+            files::save_data_file,
             settings,
             engine_options,
             save_settings,

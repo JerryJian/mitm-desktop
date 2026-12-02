@@ -85,6 +85,18 @@ app.whenReady().then(async () => {
     const result = await dialog.showOpenDialog(window, { properties: ['openFile'], title: '选择本地映射文件' })
     return result.canceled ? null : result.filePaths[0]
   })
+  handle('file:read-data', async () => {
+    const result = await dialog.showOpenDialog(window, { properties: ['openFile'] })
+    if (result.canceled) return null
+    return { name: path.basename(result.filePaths[0]), content: (await fs.readFile(result.filePaths[0])).toString('base64') }
+  })
+  handle('file:save-data', async (name, content) => {
+    if (typeof name !== 'string' || typeof content !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(content)) throw new Error('无效的文件数据。')
+    const result = await dialog.showSaveDialog(window, { defaultPath: path.basename(name) })
+    if (result.canceled) return null
+    await fs.writeFile(result.filePath, Buffer.from(content, 'base64'))
+    return result.filePath
+  })
   handle('window:minimize', () => window.minimize())
   handle('window:toggle-maximize', () => window.isMaximized() ? window.unmaximize() : window.maximize())
   handle('window:close', () => window.close())

@@ -12,6 +12,8 @@ export interface DesktopAPI {
   tools(): Promise<ToolConfig>
   saveTools(tools: ToolConfig): Promise<ToolConfig>
   pickLocalFile(): Promise<string | null>
+  readDataFile(): Promise<{ name: string; content: string } | null>
+  saveDataFile(name: string, content: string): Promise<string | null>
   onJob(callback: (job: ReplayJob) => void): () => void
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>

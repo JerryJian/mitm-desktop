@@ -5,12 +5,22 @@ import type { Flow } from '../types'
 import { bytes, decodeBody, duration, elapsed, hexBody, prettyBody, toCurl } from '../utils'
 import JsonCode from './JsonCode.vue'
 import WebSocketMessages from './WebSocketMessages.vue'
+import { desktop } from '../desktop'
 const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean }>()
 const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
 const tab = ref('body')
 watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
 const format = ref('pretty')
+const fileError = ref('')
+async function saveBody() {
+  if (!message.value || !desktop) return
+  try {
+    const name = `${side.value}-${props.flow!.id}.bin`
+    await desktop.saveDataFile(name, message.value.body)
+    fileError.value = ''
+  } catch (error) { fileError.value = String(error) }
+}
 const tabs = computed(() => [
   ['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时'],
   ...(props.flow?.websocket ? [['websocket', '消息']] : []),
@@ -53,7 +63,8 @@ const timings = computed(() => {
         <div v-if="tab === 'headers'" class="headers-view"><div class="section-title"><span>{{ side === 'response' ? '响应报文头' : '请求报文头' }}</span><button class="icon-button" title="复制报文头" :disabled="!message?.headers.length" @click="emit('copy', (message?.headers || []).map(([k, v]) => `${k}: ${v}`).join('\n'))"><Copy :size="13" /></button></div>
           <table v-if="message?.headers.length" class="headers-table" :aria-label="side === 'response' ? '响应报文头' : '请求报文头'"><colgroup><col class="header-name-column" /><col /></colgroup><thead><tr><th scope="col">名称</th><th scope="col">值</th></tr></thead><tbody><tr v-for="([key, value], i) in message.headers" :key="i" class="header-entry"><th scope="row"><code>{{ key }}</code></th><td><code>{{ value }}</code></td></tr></tbody></table><div v-else class="muted-note">{{ message ? '此报文没有报文头。' : '尚未收到响应。' }}</div>
         </div>
-        <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['pretty', '格式化'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><span><FileJson2 v-if="message?.contentType.includes('json')" :size="12" />{{ message?.contentType.includes('json') ? 'JSON' : message?.contentType.split(';')[0]?.split('/').pop() || '文本' }}</span><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
+        <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['pretty', '格式化'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><button class="text-button" :disabled="!message || !desktop" @click="saveBody">正文另存为</button><span><FileJson2 v-if="message?.contentType.includes('json')" :size="12" />{{ message?.contentType.includes('json') ? 'JSON' : message?.contentType.split(';')[0]?.split('/').pop() || '文本' }}</span><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
+          <p v-if="fileError" class="notice error-notice">{{ fileError }}</p>
           <div v-if="message?.truncated" class="notice">此旧会话的正文已被截断。</div>
           <div v-if="message?.body" class="body-code"><JsonCode v-if="format === 'pretty'" :text="bodyText" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
           <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
