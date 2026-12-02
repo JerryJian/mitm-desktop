@@ -25,7 +25,7 @@ const { flows, state, settings, draft, logs, demo, selected, host, scope, query,
   exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
   fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
   compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression } = useWorkspace()
+  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile } = useWorkspace()
 const splitRef = ref<HTMLDivElement>()
 const viewMenu = ref(false)
 const isTauri = desktop?.runtime === 'tauri'
@@ -76,6 +76,7 @@ function headerPointer(event: PointerEvent) {
       <button class="tool-button" title="清空当前会话" :disabled="!flows.length || busy" @click="clear"><Trash2 :size="16" />清空</button>
       <button class="tool-button" :disabled="running || transitioning || busy || !desktop" @click="openHar">导入 HAR</button>
       <button class="tool-button" :disabled="!running || busy || demo" @click="openModal('curl')">导入 cURL</button>
+      <details><summary>原生文件</summary><button :disabled="running || transitioning || busy" @click="nativeFile()">打开 .mitm</button><button :disabled="demo || busy || !visible.length" @click="nativeFile(true)">导出 .mitm</button></details>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('save')"><Folder :size="16" />保存会话</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('export')"><ArrowDownToLine :size="16" />导出</button>
     </div><div class="toolbar-right"><div class="capture-modes"><ModeSwitch label="代理" :checked="settings.captureProxy" :disabled="busy || running || transitioning" @change="changeMode('captureProxy')" /><ModeSwitch label="本地应用程序" :checked="settings.captureLocal" :disabled="busy || running || transitioning" @change="changeMode('captureLocal')" /></div><button class="proxy-pill" @click="openModal('settings')"><span class="tiny-dot" :class="running ? 'live' : 'idle'" /><span>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</span><ChevronDown :size="12" /></button><button class="tool-button certificate-button" @click="openModal('certificate')"><ShieldCheck :size="16" />HTTPS 设置 <ArrowUpRight :size="12" /></button></div></div>

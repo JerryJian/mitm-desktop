@@ -1,5 +1,7 @@
 export type Header = [string, string]
-export interface DataTask { operation: 'filter'; expression: string; flows: Flow[] }
+export type DataTask = { operation: 'filter'; expression: string; flows: Flow[] }
+  | { operation: 'writeNative'; flows: Flow[] }
+  | { operation: 'readNative'; content: string }
 export interface DataResult { ids?: string[]; flows?: Flow[]; content?: string }
 export interface Message {
   headers: Header[]

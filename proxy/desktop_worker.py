@@ -17,7 +17,17 @@ def restore(value):
         connection.Server(address=(value["request"]["host"], value["request"].get("port", 80))),
     )
     flow.id = value["id"]
-    flow.request = request_from(value["request"])
+    request = value["request"]
+    try:
+        flow.request = http.Request.make(request["method"], request["url"], base64.b64decode(request["body"]), request["headers"])
+    except ValueError:
+        flow.request = http.Request.make("GET", f'http://{request["host"]}:{request.get("port", 80)}/')
+        flow.request.method = request["method"]
+        flow.request.path = request["path"]
+        flow.request.headers = http.Headers([(name.encode(), content.encode()) for name, content in request["headers"]])
+        flow.request.content = base64.b64decode(request["body"])
+    flow.request.http_version = request["httpVersion"]
+    flow.request.scheme = request["scheme"]
     flow.request.timestamp_start = value["request"]["timestampStart"]
     flow.request.timestamp_end = value["request"]["timestampEnd"]
     if value.get("response"):
@@ -25,6 +35,19 @@ def restore(value):
         flow.response = http.Response.make(response["statusCode"], base64.b64decode(response["body"]), response["headers"])
         flow.response.timestamp_start = response["timestampStart"]
         flow.response.timestamp_end = response["timestampEnd"]
+        flow.response.http_version = response["httpVersion"]
+        flow.response.reason = response["reason"]
+    if value.get("websocket"):
+        from mitmproxy.websocket import WebSocketData, WebSocketMessage
+        flow.websocket = WebSocketData()
+        for item in value["websocket"]["messages"]:
+            message = WebSocketMessage(1 if item["isText"] else 2, item["fromClient"], base64.b64decode(item["content"]), item["timestamp"])
+            message.dropped = item.get("dropped", False)
+            flow.websocket.messages.append(message)
+        if value["websocket"].get("closed"):
+            flow.websocket.timestamp_end = flow.request.timestamp_end
+            flow.websocket.close_code = value["websocket"].get("closeCode")
+            flow.websocket.close_reason = value["websocket"].get("closeReason")
     if value.get("error"):
         from mitmproxy.flow import Error
         flow.error = Error(value["error"])
@@ -32,6 +55,25 @@ def restore(value):
 
 
 def process(task):
+    if task["operation"] == "writeNative":
+        from mitmproxy.io import FlowWriter
+        output = io.BytesIO()
+        writer = FlowWriter(output)
+        for value in task["flows"]:
+            writer.add(restore(value))
+        return {"content": base64.b64encode(output.getvalue()).decode("ascii")}
+    if task["operation"] == "readNative":
+        from mitmproxy.io import FlowReader
+        import desktop_addon
+        events = []
+        desktop_addon.emit = events.append
+        bridge = desktop_addon.DesktopBridge()
+        for flow in FlowReader(io.BytesIO(base64.b64decode(task["content"], validate=True))).stream():
+            bridge.snapshot(flow)
+        errors = [event["message"] for event in events if event["type"] == "diagnostic"]
+        if errors:
+            raise ValueError("; ".join(errors))
+        return {"flows": [event["flow"] for event in events if event["type"] == "flow"]}
     if task["operation"] == "filter":
         parsed = flowfilter.parse(task["expression"])
         if parsed is None:

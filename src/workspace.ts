@@ -209,6 +209,22 @@ export function useWorkspace() {
     sessionName.value = file.name; selected.value = imported[0]?.id || null
     starred.value.clear(); menu.value = false
   }) }
+  function nativeFile(write = false) { return run(async () => {
+    if (!desktop) throw new Error('需要桌面应用。')
+    if (write) {
+      const result = await desktop.dataTask({ operation: 'writeNative', flows: visible.value })
+      await desktop.saveDataFile('capture.mitm', result.content!)
+    } else {
+      if (running.value || transitioning.value) throw new Error('请先停止抓包。')
+      const file = await desktop.readDataFile()
+      if (!file) return
+      const result = await desktop.dataTask({ operation: 'readNative', content: file.content })
+      await desktop.importFlows(result.flows!)
+      clearPending(); flows.value = result.flows!; demo.value = false; resetFilters()
+      sessionName.value = file.name; selected.value = flows.value[0]?.id || null
+      starred.value.clear()
+    }
+  }) }
   function clear() { return run(async () => {
     if (flows.value.some(flow => flow.breakpoint) && running.value) throw new Error('请先放行或终止暂停中的请求，再清空列表。')
     if (!demo.value) await desktop?.clear()
@@ -281,5 +297,5 @@ export function useWorkspace() {
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
     fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
     compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression }
+    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile }
 }
