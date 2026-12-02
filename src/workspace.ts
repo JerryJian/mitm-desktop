@@ -26,7 +26,7 @@ export function useWorkspace() {
   const view = ref('structure')
   const starred = ref(new Set<string>())
   const collapsed = ref(new Set<string>())
-  const modal = ref<'settings' | 'certificate' | 'connect' | 'tools' | 'jobs' | 'editor' | 'compare' | null>(null)
+  const modal = ref<'settings' | 'certificate' | 'connect' | 'tools' | 'jobs' | 'editor' | 'compare' | 'curl' | null>(null)
   const tools = ref<ToolConfig>(emptyTools())
   const jobs = shallowRef<ReplayJob[]>([])
   const editingFlow = shallowRef<Flow>()
