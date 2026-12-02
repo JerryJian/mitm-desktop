@@ -37,6 +37,8 @@ export interface Flow {
   replayJobId?: string | null
   sourceId?: string | null
   websocket?: {
+    holding?: boolean
+    pending?: number[]
     messages: WebSocketMessage[]
     closed: boolean
     closeCode: number | null
@@ -58,6 +60,7 @@ export interface ToolConfig {
   mapRemote: (MatchRule & { url: string })[]
 }
 export type ControlCommand =
+  | { action: 'websocket'; flowId: string; operation: 'hold' | 'inject' | 'resolve'; enabled?: boolean; index?: number; content?: string; isText?: boolean; toClient?: boolean; drop?: boolean }
   | { action: 'serverReplay'; flows?: Flow[]; stop?: boolean; reuse?: boolean; extra?: string }
   | { action: 'status' }
   | { action: 'configure'; tools: ToolConfig }

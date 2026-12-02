@@ -135,11 +135,13 @@ test('real engine supports replay, request/response breakpoints, mapping and Web
     breakpoints: [{ id: 'bad', enabled: true, stage: 'request', filter: '~invalid' }] } }), /无效|Invalid|Unknown/i)
 
   const wsMessages = flowEvent(engine, flow => flow.websocket?.messages.length >= 3)
+  let wsSocket
   await new Promise((resolve, reject) => {
     const request = http.request({ host: '127.0.0.1', port, path: base + '/socket',
       headers: { host: new URL(base).host, upgrade: 'websocket', connection: 'Upgrade',
         'sec-websocket-key': crypto.randomBytes(16).toString('base64'), 'sec-websocket-version': '13' } })
     request.on('upgrade', (_res, socket) => {
+      wsSocket = socket
       sockets.add(socket); socket.on('error', () => {}); socket.resume()
       const content = Buffer.from('from-client'), mask = crypto.randomBytes(4)
       const masked = Buffer.from(content.map((byte, i) => byte ^ mask[i % 4]))
@@ -155,6 +157,29 @@ test('real engine supports replay, request/response breakpoints, mapping and Web
   assert.equal(Buffer.from(serverText.content, 'base64').toString(), 'hello')
   assert.deepEqual(Buffer.from(binary.content, 'base64'), Buffer.from([0, 1, 255]))
   assert.equal(Buffer.from(clientText.content, 'base64').toString(), 'from-client')
+  const injected = flowEvent(engine, flow => flow.websocket?.messages.some(message => Buffer.from(message.content, 'base64').toString() === 'injected'))
+  await engine.control({ action: 'websocket', flowId: ws.id, operation: 'inject', content: encode('injected'), isText: true, toClient: true })
+  await injected
+  await engine.control({ action: 'websocket', flowId: ws.id, operation: 'hold', enabled: true })
+  function sendWs(text) {
+    const content = Buffer.from(text), mask = crypto.randomBytes(4)
+    wsSocket.write(Buffer.concat([Buffer.from([0x81, 0x80 | content.length]), mask, Buffer.from(content.map((byte, i) => byte ^ mask[i % 4]))]))
+  }
+  const pending = flowEvent(engine, flow => flow.websocket?.pending?.length > 0)
+  sendWs('before-edit')
+  const intercepted = await pending
+  const index = intercepted.websocket.pending[0]
+  const edited = flowEvent(engine, flow => flow.websocket?.messages[index]?.content === encode('after-edit') && !flow.websocket.pending.length)
+  await engine.control({ action: 'websocket', flowId: ws.id, operation: 'resolve', index, content: encode('after-edit') })
+  await edited
+  const pendingDrop = flowEvent(engine, flow => flow.websocket?.pending?.length > 0)
+  sendWs('drop-me')
+  const toDrop = await pendingDrop
+  const dropIndex = toDrop.websocket.pending[0]
+  const didDrop = flowEvent(engine, flow => flow.websocket?.messages[dropIndex]?.dropped && !flow.websocket.pending.length)
+  await engine.control({ action: 'websocket', flowId: ws.id, operation: 'resolve', index: dropIndex, drop: true })
+  await didDrop
+  await engine.control({ action: 'websocket', flowId: ws.id, operation: 'hold', enabled: false })
   const persisted = { ...emptyTools(), mapLocal: [{ id: 'persisted', enabled: true, filter: '~u /persisted', file: localFile, statusCode: 200, contentType: 'application/json' }] }
   await saveTools(engine, persisted)
   assert.deepEqual(await loadTools(directory), persisted)

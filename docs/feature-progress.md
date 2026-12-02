@@ -12,7 +12,7 @@
 - [x] WireGuard / TUN / 透明代理配置及指引
 - [x] DNS 会话展示及配置
 - [x] TCP / UDP 会话展示
-- [ ] WebSocket 注入、修改、丢弃
+- [x] WebSocket 注入、修改、丢弃（新消息可拦截；历史消息不能撤回）
 - [x] 图片、表单、Protobuf 内容视图（Protobuf 无 schema，gRPC 支持未压缩完整帧）
 - [x] 服务端重放配置与录制响应操作
 - [x] Sticky Cookie / Auth、缓存与压缩快捷设置

@@ -133,6 +133,8 @@ class DesktopBridge:
                             for index, message in enumerate(flow.websocket.messages)
                         ],
                         "closed": flow.websocket.timestamp_end is not None,
+                        "holding": flow.id in self.tools.ws_hold,
+                        "pending": flow.metadata.get("desktop_ws_pending", []),
                         "closeCode": flow.websocket.close_code,
                         "closeReason": flow.websocket.close_reason,
                     } if flow.websocket else None,
@@ -161,10 +163,12 @@ class DesktopBridge:
     def websocket_start(self, flow: http.HTTPFlow):
         self.snapshot(flow)
 
-    def websocket_message(self, flow: http.HTTPFlow):
+    async def websocket_message(self, flow: http.HTTPFlow):
+        await self.tools.websocket_message(flow)
         self.snapshot(flow)
 
     def websocket_end(self, flow: http.HTTPFlow):
+        self.tools.websocket_end(flow)
         self.snapshot(flow)
         self.tools.active.pop(flow.id, None)
 

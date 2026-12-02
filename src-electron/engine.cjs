@@ -250,7 +250,7 @@ class ProxyEngine extends EventEmitter {
 
   control(command) {
     if (!this.child || this.state.status !== 'running') return Promise.reject(new Error('请先开始抓包，调试操作需要运行中的引擎。'))
-    if (!command || !['configure', 'status', 'replay', 'cancelReplay', 'resolve', 'serverReplay'].includes(command.action)) return Promise.reject(new Error('无效的引擎操作。'))
+    if (!command || !['configure', 'status', 'replay', 'cancelReplay', 'resolve', 'serverReplay', 'websocket'].includes(command.action)) return Promise.reject(new Error('无效的引擎操作。'))
     const id = randomUUID()
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('引擎操作超时，请查看日志。')) }, 15000)

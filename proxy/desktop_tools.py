@@ -117,6 +117,30 @@ class DebugTools:
         self.job_tasks = {}
         self.waiters = {}
         self.closed = False
+        self.ws_hold = set()
+        self.ws_waiters = {}
+
+    async def websocket_message(self, flow):
+        message = flow.websocket.messages[-1]
+        if flow.id not in self.ws_hold or message.injected:
+            return
+        index = len(flow.websocket.messages) - 1
+        future = asyncio.get_running_loop().create_future()
+        self.ws_waiters[(flow.id, index)] = (future, message)
+        flow.metadata["desktop_ws_pending"] = [i for fid, i in self.ws_waiters if fid == flow.id]
+        self.snapshot(flow)
+        try:
+            await future
+        finally:
+            self.ws_waiters.pop((flow.id, index), None)
+            flow.metadata["desktop_ws_pending"] = [i for fid, i in self.ws_waiters if fid == flow.id]
+
+    def websocket_end(self, flow):
+        self.ws_hold.discard(flow.id)
+        for (fid, _), (future, message) in list(self.ws_waiters.items()):
+            if fid == flow.id and not future.done():
+                message.drop()
+                future.set_result(None)
 
     def configure(self, config):
         value, rules = validate_tools(config)
@@ -248,6 +272,41 @@ class DebugTools:
 
     async def command(self, command):
         action = command.get("action")
+        if action == "websocket":
+            flow = self.active.get(command.get("flowId"))
+            if flow is None or not flow.websocket or flow.websocket.timestamp_end is not None:
+                raise ValueError("WebSocket 连接已关闭或不属于当前引擎。")
+            operation = command.get("operation")
+            if operation == "hold":
+                if command.get("enabled"):
+                    self.ws_hold.add(flow.id)
+                else:
+                    self.ws_hold.discard(flow.id)
+                    for (fid, _), (future, _) in list(self.ws_waiters.items()):
+                        if fid == flow.id and not future.done():
+                            future.set_result(None)
+            elif operation == "inject":
+                content = body_bytes(command.get("content", ""))
+                if command.get("isText", True):
+                    content.decode("utf-8")
+                ctx.master.commands.call("inject.websocket", flow, bool(command.get("toClient")), content, bool(command.get("isText", True)))
+            elif operation == "resolve":
+                pending = self.ws_waiters.get((flow.id, command.get("index")))
+                if not pending or pending[0].done():
+                    raise ValueError("消息已放行或不存在。")
+                future, message = pending
+                if command.get("drop"):
+                    message.drop()
+                elif "content" in command:
+                    content = body_bytes(command["content"])
+                    if message.is_text:
+                        content.decode("utf-8")
+                    message.content = content
+                future.set_result(None)
+            else:
+                raise ValueError("无效 WebSocket 操作。")
+            self.snapshot(flow)
+            return {}
         if action == "serverReplay":
             if command.get("stop"):
                 ctx.master.commands.call("replay.server.stop")
@@ -307,6 +366,10 @@ class DebugTools:
 
     def shutdown(self):
         self.closed = True
+        for future, message in self.ws_waiters.values():
+            message.drop()
+            if not future.done():
+                future.set_result(None)
         for flow in list(self.paused.values()):
             flow.metadata.pop("desktop_breakpoint", None)
             flow.resume()
