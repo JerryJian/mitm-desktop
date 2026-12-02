@@ -14,6 +14,7 @@ export interface DesktopAPI {
   pickLocalFile(): Promise<string | null>
   readDataFile(): Promise<{ name: string; content: string } | null>
   saveDataFile(name: string, content: string): Promise<string | null>
+  importFlows(flows: Flow[]): Promise<void>
   onJob(callback: (job: ReplayJob) => void): () => void
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>

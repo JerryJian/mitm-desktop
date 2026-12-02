@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('desktop', {
   pickLocalFile: () => ipcRenderer.invoke('tools:pick-file'),
   readDataFile: () => ipcRenderer.invoke('file:read-data'),
   saveDataFile: (name, content) => ipcRenderer.invoke('file:save-data', name, content),
+  importFlows: flows => ipcRenderer.invoke('session:import', flows),
   onJob: subscribe('proxy:job'),
   start: options => ipcRenderer.invoke('proxy:start', options),
   stop: () => ipcRenderer.invoke('proxy:stop'),

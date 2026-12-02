@@ -22,6 +22,7 @@ export async function createTauriAdapter(): Promise<DesktopAPI> {
     pickLocalFile: () => invoke('pick_local_file'),
     readDataFile: () => invoke('read_data_file'),
     saveDataFile: (name, content) => invoke('save_data_file', { name, content }),
+    importFlows: flows => invoke('import_flows', { flows }),
     onJob: subscribe('proxy:job'),
     clear: () => invoke('clear'), settings: () => invoke('settings'),
     saveSettings: value => invoke('save_settings', { value }),

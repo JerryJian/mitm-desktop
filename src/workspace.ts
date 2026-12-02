@@ -6,6 +6,8 @@ import { duration } from './utils'
 import { categories, classifyFlow } from './classification'
 import { storedNumber } from './composables'
 import { emptyTools, requestForReplay } from './debug'
+import { decodeBase64 } from './debug'
+import { importHar } from './har-import'
 
 export function useWorkspace() {
   const flows = shallowRef<Flow[]>([])
@@ -187,6 +189,16 @@ export function useWorkspace() {
       if (path) notify(`已${action === 'save' ? '保存会话' : '导出 HAR'}：${path}`)
     }
   }) }
+  function openHar() { return run(async () => {
+    if (!desktop || running.value || transitioning.value) throw new Error('请先停止抓包，再导入 HAR。')
+    const file = await desktop.readDataFile()
+    if (!file) return
+    const imported = importHar(JSON.parse(decodeBase64(file.content)))
+    await desktop.importFlows(imported)
+    clearPending(); flows.value = imported; demo.value = false; resetFilters()
+    sessionName.value = file.name; selected.value = imported[0]?.id || null
+    starred.value.clear(); menu.value = false
+  }) }
   function clear() { return run(async () => {
     if (flows.value.some(flow => flow.breakpoint) && running.value) throw new Error('请先放行或终止暂停中的请求，再清空列表。')
     if (!demo.value) await desktop?.clear()
@@ -259,5 +271,5 @@ export function useWorkspace() {
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
     fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
     compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-    cancelReplay, compareSelected, selectById }
+    cancelReplay, compareSelected, selectById, openHar }
 }

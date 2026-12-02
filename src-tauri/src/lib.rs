@@ -276,6 +276,28 @@ async fn open_session(app: AppHandle, state: State<'_, Arc<Desktop>>) -> Result<
     ))
 }
 #[tauri::command]
+async fn import_flows(state: State<'_, Arc<Desktop>>, flows: Value) -> Result<()> {
+    let _guard = state.operation.lock().await;
+    let mut capture = state.engine.inner.lock().await;
+    if capture
+        .completed
+        .as_ref()
+        .is_some_and(|done| !*done.borrow())
+    {
+        return Err("请先停止抓包，再导入会话。".into());
+    }
+    let flows =
+        session::validate(&json!({"format":"mitm-desktop-session","version":1,"flows":flows}))?;
+    capture.indices.clear();
+    for (index, flow) in flows.iter().enumerate() {
+        capture
+            .indices
+            .insert(flow["id"].as_str().ok_or("无效 ID")?.to_string(), index);
+    }
+    capture.flows = flows;
+    Ok(())
+}
+#[tauri::command]
 async fn pick_executable(app: AppHandle) -> Result<Option<String>> {
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
@@ -371,6 +393,7 @@ pub fn run() {
             save_session,
             export_har,
             open_session,
+            import_flows,
             pick_executable,
             certificates,
             open_docs,

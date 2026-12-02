@@ -146,6 +146,12 @@ app.whenReady().then(async () => {
     flows.forEach(flow => engine.accept(flow))
     return { flows, name: path.basename(result.filePaths[0]) }
   })
+  handle('session:import', values => {
+    if (engine.child) throw new Error('请先停止抓包，再导入会话。')
+    const flows = validateSession({ format: 'mitm-desktop-session', version: 1, flows: values })
+    engine.clear()
+    flows.forEach(flow => engine.accept(flow))
+  })
   handle('app:certificates', async () => {
     const error = await shell.openPath(confdir)
     if (error) throw new Error(error)
