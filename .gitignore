@@ -3,6 +3,7 @@ src-tauri/target/
 src-tauri/gen/
 dist/
 release/
+release-assets/
 *.log
 __pycache__/
 .playwright-mcp/

@@ -1,11 +1,16 @@
 {
   "name": "mitm-desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "A desktop HTTP inspection workspace powered by mitmproxy",
   "main": "src-electron/main.cjs",
   "author": "MITM Desktop",
+  "homepage": "https://github.com/JerryJian/mitm-desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JerryJian/mitm-desktop.git"
+  },
   "license": "MIT",
   "scripts": {
     "dev": "npm run dev:electron",
@@ -23,7 +28,8 @@
     "dist:tauri": "tauri build",
     "check:tauri": "cargo check --manifest-path src-tauri/Cargo.toml",
     "test:virtual": "node --test tests/virtual-table.test.cjs",
-    "test:tauri": "node --test tests/tauri.test.cjs"
+    "test:tauri": "node --test tests/tauri.test.cjs",
+    "test:release": "node --test tests/release.test.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
@@ -59,7 +65,7 @@
     ],
     "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico" },
     "mac": { "target": ["dmg"], "icon": "build/icon.png", "category": "public.app-category.developer-tools" },
-    "linux": { "target": ["AppImage"], "icon": "build/icon.png", "category": "Development" },
+    "linux": { "target": ["AppImage"], "icon": "build/icon.png", "category": "Development", "maintainer": "JerryJian <wenlong.jian@hotmail.com>" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
   }
 }

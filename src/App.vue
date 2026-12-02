@@ -6,6 +6,7 @@ import { Activity, ArrowDown, ArrowDownToLine, ArrowUpRight, Check, ChevronDown,
 import { desktop } from './desktop'
 import { drag } from './composables'
 import { useWorkspace } from './workspace'
+import { version } from '../package.json'
 import { time } from './utils'
 import ModeSwitch from './components/ModeSwitch.vue'
 import RequestTable from './components/RequestTable.vue'
@@ -126,7 +127,7 @@ function headerPointer(event: PointerEvent) {
         <div v-if="showLogs" class="log-panel"><div><span><Terminal :size="13" />代理日志</span><button class="icon-button" title="关闭日志" @click="showLogs = false"><X :size="14" /></button></div><pre>{{ logs.length ? logs.map(log => `[${new Date(log.time).toLocaleTimeString()}] ${log.text}`).join('\n') : '暂无日志。' }}</pre></div>
       </main>
     </div>
-    <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span><ShieldCheck :size="12" />数据仅保存在本机<span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v0.1.0</span></footer>
+    <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span><ShieldCheck :size="12" />数据仅保存在本机<span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
     <div v-if="toast" class="toast" role="status"><Check :size="16" /><span>{{ toast }}</span><button title="关闭提示" @click="toast = ''"><X :size="14" /></button></div>
     <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-heading"><div class="modal-icon"><Settings2 v-if="modal === 'settings'" :size="22" /><ShieldCheck v-else :size="22" /></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div><h2 id="modal-title">{{ modal === 'settings' ? '代理设置' : modal === 'certificate' ? 'HTTPS 证书' : '连接你的应用' }}</h2>

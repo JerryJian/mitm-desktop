@@ -70,7 +70,7 @@ function toHar(flows) {
       ...(flow.error ? { comment: flow.error } : {}),
     }
   })
-  return { log: { version: '1.2', creator: { name: 'MITM Desktop', version: '0.1.0' }, entries } }
+  return { log: { version: '1.2', creator: { name: 'MITM Desktop', version: require('../package.json').version }, entries } }
 }
 
 class ProxyEngine extends EventEmitter {

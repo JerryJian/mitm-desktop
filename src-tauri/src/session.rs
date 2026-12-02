@@ -155,7 +155,11 @@ pub fn write_session(path: &std::path::Path, flows: &[Value], har: bool) -> Resu
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut file = std::io::BufWriter::new(file);
     let prefix = if har {
-        r#"{"log":{"version":"1.2","creator":{"name":"MITM Desktop","version":"0.1.0"},"entries":["#
+        concat!(
+            r#"{"log":{"version":"1.2","creator":{"name":"MITM Desktop","version":""#,
+            env!("CARGO_PKG_VERSION"),
+            r#""},"entries":["#
+        )
     } else {
         r#"{"format":"mitm-desktop-session","version":1,"flows":["#
     };

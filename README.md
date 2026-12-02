@@ -35,7 +35,22 @@ npm run dist:tauri    # 类型检查、相同 Vue 生产构建、Tauri v2 安装
 - Tauri 输出 `src-tauri/target/release/bundle/`；默认 Windows NSIS。其他平台可使用 `npx tauri build --bundles dmg`、`--bundles appimage` 等对应平台目标。
 - 两种打包方式均复用 `dist/`，并带上 `proxy/` 插件、图标。不同平台安装包请在对应平台构建。
 - 默认使用系统的 mitmdump。如需内置，可将对应平台的 `mitmdump` 与依赖放进 `vendor/`；两套打包配置都会复制该目录。请保留 mitmproxy 和第三方组件的许可证。
-- 当前不包含代码签名证书，不自动发布至 GitHub 或外部服务。日常修改执行检查与开发版测试即可，无需反复生成安装包。
+- 当前不包含代码签名证书，本地打包命令不会上传至 GitHub 或外部服务。日常修改执行检查与开发版测试即可，无需反复生成安装包。
+
+## GitHub Actions 草稿发布
+
+[发布工作流](.github/workflows/release.yml) 支持：
+
+- 推送 `v*` tag 自动构建；也可在 Actions 中手动运行，填写如 `v1.0.0` 的 tag。
+- Windows x64：`windows-2025`，构建 Electron NSIS/Portable 和 Tauri NSIS。
+- Linux x64 / ARM64：Ubuntu 24.04 原生 runner，各自在 **Ubuntu 22.04 Docker 环境**中构建 Electron AppImage/deb、Tauri AppImage/deb，避免直接使用新 runner 的系统库作为构建基线；不通过 QEMU 交叉打包。
+- 6 个构建任务全部通过后，统一创建或更新一个 **Draft Release**，上传 11 个程序包和 `SHA256SUMS.txt`。单个构建的包也会保留为 Actions artifact（14 天）。
+- 草稿正文自动读取 `docs/release-note-<tag>.md`；例如 `v1.0.0` 使用 [v1.0.0 发布说明](docs/release-note-v1.0.0.md)。
+- 同版本重复运行会更新草稿及同名附件；若该版本已正式发布，则拒绝覆盖。工作流不会自动点击发布。
+
+发布前需同步 `package.json`、npm lockfile 根版本、`src-tauri/Cargo.toml`、Cargo.lock 中的本应用版本、`src-tauri/tauri.conf.json`，并准备相应发布说明；工作流会校验全部版本与 tag 一致。手动运行时，如果 tag 已存在，应选择对应 tag/ref，否则会因提交不一致而停止。
+
+工作流使用仓库自带 `GITHUB_TOKEN`，仅草稿汇总任务拥有 `contents: write`，不需要另配 PAT。将工作流推送到 GitHub 后触发即可；本地修改不会自动触发远程构建。Linux Docker 构建环境定义在 `.github/docker/`；22.04 的 glibc 基线为 2.35，AppImage 仍受 Electron / WebKitGTK 等运行库要求约束。
 
 ## 代码结构与本地接口
 
@@ -113,6 +128,7 @@ npm run test:desktop   # 当前 Vue 源码 + Electron 的真实抓包与文件�
 npm run test:virtual   # 10,000 条请求的虚拟滚动与筛选
 npm run test:https     # 外网 HTTPS 解密及二级代理；需要网络
 npm run check:tauri    # Rust 编译检查
+npm run test:release   # 版本、产物收集、校验文件、模拟 GitHub 草稿发布测试（不访问 GitHub）
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 npm run test:tauri     # Windows WebView2 + Rust 后端实际 HTTP 抓包测试，生成开发测试程序，不生成安装包
 ```
