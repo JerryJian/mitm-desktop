@@ -10,6 +10,7 @@ const path = require('node:path')
 test('production Electron window captures real traffic and supports inspection and filtering', { timeout: 90000 }, async t => {
   const profile = await mkdtemp(path.join(os.tmpdir(), 'mitm-desktop-ui-'))
   let desktop
+  let devServer
   const origin = http.createServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ message: '桌面抓包验证', source: 'real origin server' }))
@@ -18,14 +19,21 @@ test('production Electron window captures real traffic and supports inspection a
   await once(origin, 'listening')
   t.after(async () => {
     await desktop?.close()
+    await devServer?.close()
     await new Promise(resolve => origin.close(resolve))
     await rm(profile, { recursive: true, force: true })
   })
   const environment = { ...process.env }
   delete environment.ELECTRON_RUN_AS_NODE
+  if (!process.env.MITM_DESKTOP_EXECUTABLE) {
+    const { createServer } = await import('vite')
+    devServer = await createServer({ server: { port: 0, strictPort: false, hmr: false } })
+    await devServer.listen()
+    environment.MITM_DESKTOP_DEV_URL = `http://127.0.0.1:${devServer.httpServer.address().port}`
+  }
   desktop = await electron.launch({
     ...(process.env.MITM_DESKTOP_EXECUTABLE ? { executablePath: process.env.MITM_DESKTOP_EXECUTABLE } : {}),
-    args: [...(process.env.MITM_DESKTOP_EXECUTABLE ? [] : [path.resolve(__dirname, '..')]), `--user-data-dir=${profile}`],
+    args: [...(process.env.MITM_DESKTOP_EXECUTABLE ? [] : [path.resolve(__dirname, '..'), '--dev']), `--user-data-dir=${profile}`],
     env: environment,
   })
   const page = await desktop.firstWindow()
@@ -49,19 +57,19 @@ test('production Electron window captures real traffic and supports inspection a
   await new Promise(resolve => portServer.close(resolve))
   await page.evaluate(port => window.desktop.saveSettings({ port, executable: '' }), port)
   await page.reload()
-  await page.locator('.header-right .icon-button').click()
+  await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
   await page.getByRole('switch', { name: '二级代理（上游代理）', exact: true }).click()
   await page.getByLabel('上游代理地址').fill('http://127.0.0.1:9999')
   await page.getByRole('button', { name: '保存设置', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.waitForFunction(async () => (await window.desktop.settings()).upstreamEnabled === true)
   assert.equal((await page.evaluate(() => window.desktop.settings())).upstreamUrl, 'http://127.0.0.1:9999')
-  await page.locator('.header-right .icon-button').click()
+  await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
   await page.getByRole('switch', { name: '二级代理（上游代理）', exact: true }).click()
   await page.getByRole('button', { name: '保存设置', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.waitForFunction(async () => (await window.desktop.settings()).upstreamEnabled === false)
-  await page.locator('.header-right .icon-button').click()
+  await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
   await page.getByRole('tab', { name: /mitmproxy 原生选项/ }).click()
   await page.getByRole('checkbox', { name: '自定义 anticache', exact: true }).check()
   await page.getByRole('switch', { name: '禁用客户端缓存', exact: true }).click()
@@ -98,6 +106,8 @@ test('production Electron window captures real traffic and supports inspection a
   await row.waitFor()
   await page.locator('.status-code').filter({ hasText: '200' }).waitFor()
   await row.click()
+  await page.getByRole('button', { name: '复制 cURL', exact: true }).click()
+  assert.match(await desktop.evaluate(({ clipboard }) => clipboard.readText()), /desktop-smoke/)
   await page.getByText('桌面抓包验证', { exact: false }).waitFor()
   await page.getByRole('button', { name: /^报文头/ }).click()
   await page.locator('.header-entry').filter({ hasText: 'application/json' }).waitFor()

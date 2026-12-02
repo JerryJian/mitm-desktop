@@ -56,24 +56,6 @@ export interface NativeOption {
 }
 export interface EngineOptions { version: string; options: Record<string, NativeOption> }
 export interface Log { time: number; text: string }
-export interface DesktopAPI {
-  platform: string
-  snapshot(): Promise<{ state: ProxyState; flows: Flow[]; logs: Log[] }>
-  start(): Promise<ProxyState>
-  stop(): Promise<ProxyState>
-  clear(): Promise<void>
-  settings(): Promise<Settings>
-  engineOptions(executable?: string): Promise<EngineOptions>
-  saveSettings(settings: Settings): Promise<Settings>
-  saveSession(ids: string[]): Promise<string | null>
-  openSession(): Promise<{ flows: Flow[]; name: string } | null>
-  exportHar(ids: string[]): Promise<string | null>
-  certificates(): Promise<void>
-  pickExecutable(): Promise<string | null>
-  openDocs(): Promise<void>
-  onFlow(callback: (flow: Flow) => void): () => void
-  onState(callback: (state: ProxyState) => void): () => void
-  onLog(callback: (log: Log) => void): () => void
-  onMenu(callback: (action: string) => void): () => void
-}
+import type { DesktopAPI } from './platform/contract'
+export type { DesktopAPI } from './platform/contract'
 declare global { interface Window { desktop?: DesktopAPI } }

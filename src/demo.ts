@@ -1,6 +1,13 @@
 import type { Flow } from './types'
 
-const encode = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+const encode = (text: string) => {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+  }
+  return btoa(binary)
+}
 export function demoFlows(): Flow[] {
   const start = Date.now() / 1000 - 45
   const items: [string, string, string, number, string, number][] = [
@@ -20,6 +27,10 @@ export function demoFlows(): Flow[] {
     ['api.acme.dev', '/v1/session/refresh', 'POST', 200, 'application/json', 109],
     ['api.acme.dev', '/v1/health', 'GET', 200, 'application/json', 24],
     ['api.acme.dev', '/v1/search?q=design', 'GET', 200, 'application/json', 186],
+    ['app.acme.dev', '/dashboard-abcdefghijhlmn1234567890', 'GET', 200, 'text/html', 173],
+    ['app.acme.dev', '/dashboard-abcdefghijhlmn1234567890/workspaces/workspace-1234567890/projects/project-abcdefghij1234567890/reports/monthly-performance?start=2026-01-01&end=2026-12-31&include=members,metrics,attachments', 'GET', 200, 'application/json', 384],
+    ['api.acme.dev', '/v1/projects/project-abcdefghijhlmn1234567890/attachments/attachment-1234567890abcdef/download?filename=very-long-file-name-for-horizontal-scrolling-1234567890.json', 'GET', 200, 'application/json', 226],
+    ['api.acme.dev', '/v1/debug/large-json-abcdefghijhlmn1234567890', 'POST', 200, 'application/json', 612],
   ]
   return items.map(([host, path, method, statusCode, contentType, ms], index) => {
     const timestamp = start + index * 1.7
@@ -35,13 +46,29 @@ export function demoFlows(): Flow[] {
       : contentType === 'text/html' ? '<!doctype html>\n<html>\n  <head><title>Acme Dashboard</title></head>\n  <body><main id="app">Welcome to Acme</main></body>\n</html>'
       : contentType.includes('css') ? ':root { color-scheme: light; }\nbody { margin: 0; font-family: Inter, sans-serif; }'
       : contentType.includes('javascript') ? 'export const app = { name: "Acme", version: "2.4.0" };' : '[binary preview]'
-    const requestBody = method === 'POST' ? JSON.stringify({ name: 'New project', workspace_id: 'ws_01' }) : ''
+    const requestBody = path.startsWith('/v1/debug/large-json-')
+      ? JSON.stringify({
+        description: '大 JSON 请求示例：在请求的正文页签查看，长字符串测试横向滚动，多条记录测试纵向滚动。',
+        trace_id: 'trace-abcdefghijhlmn1234567890',
+        long_value: 'abcdefghijklmnopqrstuvwxyz0123456789-'.repeat(60),
+        records: Array.from({ length: 240 }, (_, i) => ({
+          id: `record-${String(i + 1).padStart(4, '0')}`,
+          name: `滚动测试记录 ${i + 1}`,
+          path: `/dashboard-abcdefghijhlmn1234567890/projects/project-${i + 1}/metrics/detailed-report`,
+          payload: `记录-${i + 1}-abcdefghijklmnopqrstuvwxyz0123456789-`.repeat(24),
+          metrics: { requests: 1000 + i, duration_ms: 40 + i, success: true },
+          tags: ['长字符串', '横向滚动', '纵向滚动'],
+        })),
+      }, null, 2)
+      : method === 'POST' ? JSON.stringify({ name: 'New project', workspace_id: 'ws_01' }) : ''
+    const requestSize = new TextEncoder().encode(requestBody).length
     return {
       id: `demo-${index}`, error: null, client: "('127.0.0.1', 52740)", server: "('203.0.113.10', 443)",
       request: {
         method, url: `https://${host}${path}`, host, path, scheme: 'https', port: 443,
-        headers: [['Host', host], ['User-Agent', 'Acme/2.4.0'], ['Accept', 'application/json'], ['Accept-Encoding', 'gzip, br']],
-        httpVersion: 'HTTP/2.0', body: encode(requestBody), bodySize: new TextEncoder().encode(requestBody).length,
+        headers: [['Host', host], ['User-Agent', 'Acme/2.4.0'], ['Accept', 'application/json'], ['Accept-Encoding', 'gzip, br'],
+          ...(requestBody ? [['Content-Type', 'application/json'], ['Content-Length', String(requestSize)]] as [string, string][] : [])],
+        httpVersion: 'HTTP/2.0', body: encode(requestBody), bodySize: requestSize,
         truncated: false, contentType: requestBody ? 'application/json' : '',
         timestampStart: timestamp, timestampEnd: timestamp + 0.002,
       },

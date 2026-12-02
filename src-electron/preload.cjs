@@ -8,6 +8,10 @@ const subscribe = channel => callback => {
 
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
+  runtime: 'electron',
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
   snapshot: () => ipcRenderer.invoke('proxy:snapshot'),
   start: options => ipcRenderer.invoke('proxy:start', options),
   stop: () => ipcRenderer.invoke('proxy:stop'),
@@ -21,6 +25,7 @@ contextBridge.exposeInMainWorld('desktop', {
   certificates: () => ipcRenderer.invoke('app:certificates'),
   pickExecutable: () => ipcRenderer.invoke('app:pick-executable'),
   openDocs: () => ipcRenderer.invoke('app:docs'),
+  writeClipboard: text => ipcRenderer.invoke('app:clipboard', text),
   onFlow: subscribe('proxy:flow'),
   onState: subscribe('proxy:state'),
   onLog: subscribe('proxy:log'),

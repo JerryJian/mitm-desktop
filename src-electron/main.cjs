@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, clipboard } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { ProxyEngine, toHar, findExecutable } = require('./engine.cjs')
@@ -76,6 +76,9 @@ app.whenReady().then(async () => {
     return fn(...args)
   })
   handle('proxy:snapshot', () => engine.snapshot())
+  handle('window:minimize', () => window.minimize())
+  handle('window:toggle-maximize', () => window.isMaximized() ? window.unmaximize() : window.maximize())
+  handle('window:close', () => window.close())
   handle('proxy:start', () => engine.start(settings))
   handle('proxy:stop', () => engine.stop())
   handle('proxy:clear', () => engine.clear())
@@ -128,6 +131,10 @@ app.whenReady().then(async () => {
     return result.canceled ? null : result.filePaths[0]
   })
   handle('app:docs', () => shell.openExternal('https://docs.mitmproxy.org/stable/concepts/certificates/'))
+  handle('app:clipboard', text => {
+    if (typeof text !== 'string') throw new Error('无效的剪贴板文本。')
+    clipboard.writeText(text)
+  })
 
   const menuAction = action => send('app:menu', action)
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -159,7 +166,11 @@ app.whenReady().then(async () => {
     })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', event => event.preventDefault())
-    if (isDev) window.loadURL('http://127.0.0.1:5173')
+    if (isDev) {
+      const devUrl = new URL(process.env.MITM_DESKTOP_DEV_URL || 'http://127.0.0.1:5173')
+      if (devUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(devUrl.hostname)) throw new Error('开发服务器必须使用本机 HTTP 地址。')
+      window.loadURL(devUrl.href)
+    }
     else window.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
   }
   createWindow()

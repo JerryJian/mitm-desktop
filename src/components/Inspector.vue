@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ArrowLeftRight, Code2, Copy, FileCode2, FileJson2, LockKeyhole, Star, X } from '@lucide/vue'
+import type { Flow } from '../types'
+import { bytes, decodeBody, duration, elapsed, hexBody, prettyBody, toCurl } from '../utils'
+import JsonCode from './JsonCode.vue'
+const props = defineProps<{ flow?: Flow; starred: boolean }>()
+const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: [] }>()
+const side = ref<'request' | 'response'>('response')
+const tab = ref('body')
+const format = ref('pretty')
+const message = computed(() => props.flow?.[side.value])
+const bodyText = computed(() => message.value ? format.value === 'hex' ? hexBody(message.value) : format.value === 'pretty' ? prettyBody(message.value) : decodeBody(message.value) : '')
+const overview = computed(() => {
+  const flow = props.flow
+  if (!flow) return []
+  return [['请求地址', flow.request.url], ['请求方法', flow.request.method],
+    ['状态', flow.error || (flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应')],
+    ['协议', flow.request.httpVersion], ['开始时间', new Date(flow.request.timestampStart * 1000).toLocaleString()],
+    ['总耗时', flow.response ? elapsed(duration(flow)) : '—'], ['请求正文', bytes(flow.request.bodySize)],
+    ['响应正文', bytes(flow.response?.bodySize || 0)], ['客户端', flow.client || '—'], ['远程地址', flow.server || '—']]
+})
+const timings = computed(() => {
+  if (!props.flow) return []
+  const { request: q, response: r } = props.flow
+  return [
+    { label: '发送请求', value: Math.max(0, ((q.timestampEnd || q.timestampStart) - q.timestampStart) * 1000), kind: 'send' },
+    { label: '等待响应 (TTFB)', value: r ? Math.max(0, (r.timestampStart - (q.timestampEnd || q.timestampStart)) * 1000) : 0, kind: 'wait' },
+    { label: '接收响应', value: r?.timestampEnd ? Math.max(0, (r.timestampEnd - r.timestampStart) * 1000) : 0, kind: 'receive' },
+  ]
+})
+</script>
+<template>
+  <aside class="inspector">
+    <div class="inspector-heading"><span><Code2 :size="16" /> 请求详情</span><div><button class="icon-button" :class="{ 'is-starred': starred }" title="收藏请求" :disabled="!flow" @click="emit('star')"><Star :size="15" :fill="starred ? 'currentColor' : 'none'" /></button><button class="icon-button" title="关闭详情" @click="emit('close')"><X :size="16" /></button></div></div>
+    <div v-if="!flow" class="inspector-empty"><ArrowLeftRight :size="32" /><h3>请求检查器</h3><p>选择一条请求，查看报文头、正文与耗时。</p></div>
+    <template v-else>
+      <div class="inspector-url"><div class="request-meta"><span class="method" :class="`method-${flow.request.method.toLowerCase()}`">{{ flow.request.method }}</span><span class="protocol"><LockKeyhole :size="11" /> {{ flow.request.scheme.toUpperCase() }}</span><span>{{ flow.request.httpVersion }}</span></div>
+        <div class="url-text">{{ flow.request.url }}</div><div class="url-actions"><span class="status-text" :class="{ 'danger-text': flow.error || (flow.response?.statusCode || 0) >= 400 }"><span class="tiny-dot" />{{ flow.error ? '请求失败' : flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应…' }}</span><button class="text-button" @click="emit('copy', toCurl(flow), 'cURL 已复制（Bash / zsh 格式）')"><Copy :size="12" /> 复制 cURL</button></div>
+      </div>
+      <div class="message-switch"><button :class="{ active: side === 'request' }" @click="side = 'request'">请求</button><button :class="{ active: side === 'response' }" @click="side = 'response'">响应<i v-if="flow.response" /></button></div>
+      <div class="detail-tabs"><button v-for="[value, label] in [['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时']]" :key="value" :class="{ active: tab === value }" @click="tab = value!">{{ label }}<span v-if="value === 'headers' && message">{{ message.headers.length }}</span></button></div>
+      <div class="detail-content">
+        <div v-if="tab === 'overview'" class="overview"><div class="section-label">基本信息</div><div v-for="[label, value] in overview" :key="label" class="overview-row"><span>{{ label }}</span><code>{{ value }}</code></div><div v-if="flow.error" class="notice error-notice">{{ flow.error }}</div></div>
+        <div v-if="tab === 'headers'" class="headers-view"><div class="section-title"><span>{{ side === 'response' ? '响应报文头' : '请求报文头' }}</span><button class="icon-button" title="复制报文头" :disabled="!message?.headers.length" @click="emit('copy', (message?.headers || []).map(([k, v]) => `${k}: ${v}`).join('\n'))"><Copy :size="13" /></button></div>
+          <table v-if="message?.headers.length" class="headers-table" :aria-label="side === 'response' ? '响应报文头' : '请求报文头'"><colgroup><col class="header-name-column" /><col /></colgroup><thead><tr><th scope="col">名称</th><th scope="col">值</th></tr></thead><tbody><tr v-for="([key, value], i) in message.headers" :key="i" class="header-entry"><th scope="row"><code>{{ key }}</code></th><td><code>{{ value }}</code></td></tr></tbody></table><div v-else class="muted-note">{{ message ? '此报文没有报文头。' : '尚未收到响应。' }}</div>
+        </div>
+        <template v-if="tab === 'body'"><div class="body-toolbar"><div class="format-switch"><button v-for="[value, label] in [['pretty', '格式化'], ['raw', '原始'], ['hex', '十六进制']]" :key="value" :class="{ active: format === value }" @click="format = value!">{{ label }}</button></div><div><span><FileJson2 v-if="message?.contentType.includes('json')" :size="12" />{{ message?.contentType.includes('json') ? 'JSON' : message?.contentType.split(';')[0]?.split('/').pop() || '文本' }}</span><button class="icon-button" title="复制正文" :disabled="!message?.body" @click="emit('copy', bodyText)"><Copy :size="13" /></button></div></div>
+          <div v-if="message?.truncated" class="notice">此旧会话的正文已被截断。</div>
+          <div v-if="message?.body" class="body-code"><JsonCode v-if="format === 'pretty'" :text="bodyText" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
+          <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
+        </template>
+        <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>
+      </div>
+    </template>
+  </aside>
+</template>

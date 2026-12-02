@@ -7,7 +7,7 @@ const { once } = require('node:events')
 const { mkdtemp, readFile, rm } = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
-const { ProxyEngine } = require('../electron/engine.cjs')
+const { ProxyEngine } = require('../src-electron/engine.cjs')
 
 for (const useUpstream of [false, true]) test(`HTTPS CONNECT validates the local CA and captures a decrypted response (${useUpstream ? 'via upstream' : 'direct'})`, { timeout: 60000 }, async t => {
   const confdir = await mkdtemp(path.join(os.tmpdir(), 'mitm-desktop-https-'))

@@ -1,0 +1,8 @@
+import type { DesktopAPI } from './contract'
+export function createElectronAdapter(): DesktopAPI | undefined {
+  const api = window.desktop
+  return api ? {
+    ...api, runtime: 'electron',
+    saveSettings: value => api.saveSettings(JSON.parse(JSON.stringify(value))),
+  } : undefined
+}

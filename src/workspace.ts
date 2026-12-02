@@ -1,0 +1,201 @@
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { desktop } from './desktop'
+import type { Flow, Log, ProxyState, Settings } from './types'
+import { demoFlows } from './demo'
+import { duration } from './utils'
+import { categories, classifyFlow } from './classification'
+import { storedNumber } from './composables'
+
+export function useWorkspace() {
+  const flows = shallowRef<Flow[]>([])
+  const state = ref<ProxyState>({ status: 'stopped', port: 8080, error: null, executable: '' })
+  const settings = ref<Settings>({ port: 8080, executable: '', captureProxy: false, captureLocal: true,
+    localTargets: '', upstreamEnabled: false, upstreamUrl: 'http://127.0.0.1:7890',
+    listenHost: '127.0.0.1', extraModes: [], nativeOptions: {} })
+  const draft = ref<Settings>(JSON.parse(JSON.stringify(settings.value)))
+  const logs = shallowRef<Log[]>([])
+  const demo = ref(false)
+  const selected = ref<string | null>(null)
+  const host = ref<string | null>(null)
+  const scope = ref('all')
+  const query = ref('')
+  const filter = ref('all')
+  const view = ref('structure')
+  const starred = ref(new Set<string>())
+  const collapsed = ref(new Set<string>())
+  const modal = ref<'settings' | 'certificate' | 'connect' | null>(null)
+  const settingsTab = ref('capture')
+  const toast = ref('')
+  const busy = ref(false)
+  const menu = ref(false)
+  const exportMenu = ref(false)
+  const showLogs = ref(false)
+  const showInspector = ref(true)
+  const requestRatio = storedNumber('mitm-desktop:request-split-ratio', .5, .15, .85)
+  const sidebarWidth = storedNumber('mitm-desktop:sidebar-width', 230, 200, 600)
+  const newestFirst = ref(false)
+  const sortByDuration = ref(false)
+  const sessionName = ref('未命名会话')
+  const searchRef = ref<HTMLInputElement>()
+  const running = computed(() => state.value.status === 'running')
+  const transitioning = computed(() => ['starting', 'stopping'].includes(state.value.status))
+  const captureLabel = computed(() => state.value.status === 'starting' ? '正在启动…' :
+    state.value.status === 'stopping' ? '正在停止…' : running.value ? '停止抓包' : '开始抓包')
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
+  function notify(message: string) {
+    toast.value = message; clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { toast.value = '' }, 4500)
+  }
+  async function run(action: () => Promise<unknown>) {
+    if (busy.value) return
+    busy.value = true
+    try { await action() } catch (error) { notify(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, '') : String(error)) }
+    finally { busy.value = false }
+  }
+  function resetFilters() { host.value = null; scope.value = 'all'; query.value = ''; filter.value = 'all' }
+  function loadDemo() {
+    if (running.value || transitioning.value) { notify('请先停止抓包，再浏览示例。'); return }
+    clearPending()
+    flows.value = demoFlows(); demo.value = true; selected.value = flows.value[0]?.id || null
+    sessionName.value = 'Acme · 示例会话'; resetFilters(); starred.value.clear(); modal.value = null; menu.value = false
+  }
+  async function exitDemo() {
+    demo.value = false
+    if (desktop) { const snapshot = await desktop.snapshot(); flows.value = snapshot.flows; state.value = snapshot.state }
+    else flows.value = []
+    selected.value = null; sessionName.value = '未命名会话'; resetFilters(); starred.value.clear()
+  }
+  function toggle() { return run(async () => {
+    if (!desktop) throw new Error('当前为浏览器预览。请使用 Electron 或 Tauri 桌面开发版进行真实抓包。')
+    if (demo.value) await exitDemo()
+    if (running.value) await desktop.stop()
+    else { await desktop.start(); sessionName.value = '实时抓包会话' }
+  }) }
+  function openModal(value: typeof modal.value) {
+    draft.value = JSON.parse(JSON.stringify(settings.value)); settingsTab.value = 'capture'; modal.value = value; menu.value = false
+  }
+  function changeMode(key: 'captureProxy' | 'captureLocal') { return run(async () => {
+    const next = { ...settings.value, [key]: !settings.value[key] }
+    settings.value = desktop ? await desktop.saveSettings(next) : next
+  }) }
+  function saveSettings() { return run(async () => {
+    if (!desktop) throw new Error('浏览器预览不能保存引擎设置。')
+    settings.value = await desktop.saveSettings(JSON.parse(JSON.stringify(draft.value)))
+    modal.value = null; notify('代理设置已保存')
+  }) }
+  const hosts = computed(() => {
+    const groups = new Map<string, Flow[]>()
+    for (const flow of flows.value) {
+      const group = groups.get(flow.request.host)
+      if (group) group.push(flow)
+      else groups.set(flow.request.host, [flow])
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
+  })
+  const errors = computed(() => flows.value.filter(flow => flow.error || (flow.response?.statusCode || 0) >= 400).length)
+  const scoped = computed(() => {
+    const search = query.value.trim().toLowerCase()
+    const filtered = flows.value.filter(flow => {
+      if (host.value && flow.request.host !== host.value) return false
+      if (scope.value === 'errors' && !flow.error && (flow.response?.statusCode || 0) < 400) return false
+      if (scope.value === 'starred' && !starred.value.has(flow.id)) return false
+      return !search || `${flow.request.method} ${flow.request.url} ${flow.response?.statusCode || ''}`.toLowerCase().includes(search)
+    })
+    return filtered
+  })
+  const classified = computed(() => scoped.value.map(flow => ({ flow, category: classifyFlow(flow).category })))
+  const filterTabs = computed(() => {
+    const counts = new Map<string, number>()
+    for (const { category } of classified.value) counts.set(category, (counts.get(category) || 0) + 1)
+    return categories.map(tab => ({ ...tab, count: tab.value === 'all' ? scoped.value.length : counts.get(tab.value) || 0 }))
+  })
+  const visible = computed(() => {
+    const filtered = classified.value.filter(item => filter.value === 'all' || item.category === filter.value).map(item => item.flow)
+    return sortByDuration.value ? filtered.sort((a, b) => duration(b) - duration(a)) : newestFirst.value ? filtered.reverse() : filtered
+  })
+  const selectedFlow = computed(() => flows.value.find(flow => flow.id === selected.value))
+  const resetKey = computed(() => JSON.stringify([host.value, scope.value, query.value, filter.value, newestFirst.value, sortByDuration.value]))
+  function fileAction(action: 'open' | 'save' | 'export') { return run(async () => {
+    menu.value = false; exportMenu.value = false
+    if (!desktop) throw new Error('请在桌面应用中打开、保存或导出会话。')
+    if (action === 'open') {
+      const result = await desktop.openSession()
+      if (result) {
+        clearPending()
+        demo.value = false; flows.value = result.flows; selected.value = result.flows[0]?.id || null
+        sessionName.value = result.name; resetFilters(); starred.value.clear()
+      }
+    } else {
+      if (demo.value) throw new Error('示例数据仅供浏览，请退出示例后保存真实会话。')
+      const ids = visible.value.map(flow => flow.id)
+      const path = await (action === 'save' ? desktop.saveSession(ids) : desktop.exportHar(ids))
+      if (path) notify(`已${action === 'save' ? '保存会话' : '导出 HAR'}：${path}`)
+    }
+  }) }
+  function clear() { return run(async () => {
+    if (!demo.value) await desktop?.clear()
+    clearPending()
+    flows.value = []; selected.value = null; starred.value.clear(); resetFilters(); notify('会话已清空')
+  }) }
+  async function copy(text: string, label = '已复制到剪贴板') {
+    try {
+      if (desktop) await desktop.writeClipboard(text)
+      else await navigator.clipboard.writeText(text)
+      notify(label)
+    } catch { notify('剪贴板不可用，请手动选择复制。') }
+  }
+  function selectFlow(flow: Flow) { selected.value = flow.id; showInspector.value = true }
+  function toggleSet(set: Set<string>, value: string) { set.has(value) ? set.delete(value) : set.add(value) }
+  const paths = (items: Flow[]) => [...new Set(items.map(flow => '/' + (flow.request.path.split('?')[0]!.split('/').filter(Boolean)[0] || '')))].slice(0, 5)
+  const unlisten: (() => void)[] = []
+  const pending = new Map<string, Flow>()
+  let flushTimer: ReturnType<typeof setTimeout> | undefined
+  function clearPending() { pending.clear(); clearTimeout(flushTimer); flushTimer = undefined }
+  const flush = () => {
+    const merged = new Map(flows.value.map(flow => [flow.id, flow]))
+    for (const [id, flow] of pending) merged.set(id, flow)
+    pending.clear(); flows.value = [...merged.values()]; flushTimer = undefined
+  }
+  const keydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') { modal.value = null; menu.value = false; exportMenu.value = false }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchRef.value?.focus() }
+    if (desktop?.runtime === 'tauri' && (event.ctrlKey || event.metaKey)) {
+      if (event.key.toLowerCase() === 'r') { event.preventDefault(); toggle() }
+      if (event.key.toLowerCase() === 's') { event.preventDefault(); fileAction('save') }
+      if (event.key.toLowerCase() === 'o') { event.preventDefault(); fileAction('open') }
+      if (event.key.toLowerCase() === 'e' && event.shiftKey) { event.preventDefault(); fileAction('export') }
+      if (event.key === ',') { event.preventDefault(); openModal('settings') }
+    }
+  }
+  onMounted(async () => {
+    document.addEventListener('keydown', keydown)
+    if (!desktop) { loadDemo(); return }
+    unlisten.push(desktop.onFlow(flow => {
+      if (demo.value) return
+      pending.set(flow.id, flow)
+      flushTimer ??= setTimeout(flush, 40)
+    }), desktop.onState(next => { state.value = next; if (next.error) notify(next.error) }),
+    desktop.onLog(log => { logs.value = [...logs.value.slice(-99), log] }),
+    desktop.onMenu(action => {
+      if (['open', 'save', 'export'].includes(action)) fileAction(action as 'open' | 'save' | 'export')
+      else if (action === 'toggle') toggle()
+      else if (action === 'settings' || action === 'certificate') openModal(action)
+    }))
+    try {
+      const [snapshot, saved] = await Promise.all([desktop.snapshot(), desktop.settings()])
+      const merged = new Map(snapshot.flows.map(flow => [flow.id, flow]))
+      for (const [id, flow] of pending) merged.set(id, flow)
+      flows.value = [...merged.values()]; state.value = snapshot.state; logs.value = snapshot.logs
+      settings.value = saved; draft.value = JSON.parse(JSON.stringify(saved))
+    } catch (error) { notify(String(error)) }
+  })
+  onBeforeUnmount(() => {
+    unlisten.forEach(off => off()); clearTimeout(toastTimer); clearTimeout(flushTimer)
+    document.removeEventListener('keydown', keydown)
+  })
+  return { flows, state, settings, draft, logs, demo, selected, host, scope, query, filter, view, starred, collapsed,
+    modal, settingsTab, toast, busy, menu, exportMenu, showLogs, showInspector, requestRatio, sidebarWidth, newestFirst,
+    sortByDuration, sessionName, searchRef, running, transitioning, captureLabel, notify, run, resetFilters, loadDemo,
+    exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
+    fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs }
+}

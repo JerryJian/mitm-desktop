@@ -1,20 +1,12 @@
 import type { Flow, Message } from './types'
+import { classifyFlow } from './classification'
 
 export const bytes = (value: number) => value < 1024 ? `${value} B` : value < 1024 ** 2 ? `${(value / 1024).toFixed(1)} KB` : `${(value / 1024 ** 2).toFixed(2)} MB`
 export const duration = (flow: Flow) => flow.response?.timestampEnd
   ? Math.max(0, (flow.response.timestampEnd - flow.request.timestampStart) * 1000) : 0
 export const elapsed = (value: number) => value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`
 export const time = (timestamp: number) => new Date(timestamp * 1000).toLocaleTimeString('en-GB', { hour12: false })
-export const contentKind = (flow: Flow) => {
-  const type = flow.response?.contentType || ''
-  if (type.includes('json')) return 'JSON'
-  if (type.includes('javascript')) return 'JS'
-  if (type.includes('css')) return 'CSS'
-  if (type.includes('html')) return 'HTML'
-  if (type.startsWith('image/')) return 'Image'
-  if (type.includes('font')) return 'Font'
-  return type.split(';')[0].split('/').pop()?.toUpperCase() || '—'
-}
+export const contentKind = (flow: Flow) => classifyFlow(flow).kind
 export const decodeBody = (message: Message) => {
   try {
     const raw = Uint8Array.from(atob(message.body), char => char.charCodeAt(0))

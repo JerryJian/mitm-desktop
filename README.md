@@ -1,105 +1,128 @@
 # MITM Desktop
 
-基于 **Electron + React + TypeScript + mitmproxy** 的桌面网络调试工具。布局参考 Charles：左侧域名结构树，中间请求列表，右侧请求与响应检查器。
+Vue 3 + TypeScript 网络调试工作区，共用一套界面，支持 **Electron** 与 **Tauri v2** 两种桌面后端。使用本机 mitmproxy / mitmdump 进行 HTTP、HTTPS 和本地应用抓包。
 
-界面采用深色导航、浅色数据区和绿色交互重点，区分工具栏、会话、列表与详情的视觉层级。最小字号 14 CSS px（10.5pt），包括表格、状态栏、代码、提示和设置对话框；请求单行显示，行高 32px。方法、状态码与代码采用独立语义配色。默认 1:1 分栏，保留拖动比例及左栏最小宽度；较小窗口通过表格横向滚动保持字号。预览见 `artifacts/refined-workspace.png`。
+保留三栏布局：可拖动域名侧栏（最小 200px）、支持列宽拖动的虚拟请求表、可滚动的请求与响应检查器。列表与详情默认 1:1，拖动后按比例缩放并保存偏好。界面最小字号 14 CSS px（10.5pt），包含中文标签、Headers 表格、JSON 格式化、原始/十六进制正文与耗时。
 
-当前 Windows 构建产物：
+## 运行
 
-桌面窗口使用自定义顶部栏，将应用菜单与窗口控制整合到同一行。空白区域可拖动窗口、双击最大化；Windows 保留系统最小化/最大化/关闭和贴靠布局，macOS 保留系统交通灯按钮。
-
-- `release/MITM Desktop Setup 0.1.0.exe`：可选择安装位置的安装版。
-- `release/MITM Desktop 0.1.0.exe`：免安装版。
-
-两个构建均使用本机 mitmdump；当前工作环境已安装 mitmproxy 12.2.3。构建未做代码签名。
-
-## 本地启动
-
-需要 Node.js 22+ 和 mitmproxy。Windows 官方安装目录会自动检测；macOS / Linux 可以使用 PATH 中的 `mitmdump`，或在设置中指定可执行文件的绝对路径。
+需要 Node.js **22.12+**（推荐当前 LTS）、npm，以及系统安装的 `mitmdump`。使用官方安装包 https://mitmproxy.org/ 或 `pipx install mitmproxy` 安装引擎。Windows 自动检测 Program Files；其他系统检测 PATH 和 `~/.local/bin`，也可在设置中选择绝对路径。
 
 ```sh
-npm install
-npm run dev
+npm ci
+
+npm run dev:web       # 浏览器预览，明确标记为示例，不执行本地抓包
+npm run dev:electron  # Electron 开发版（npm run dev 的默认入口）
+npm run dev:tauri     # Tauri v2 开发版
 ```
 
-安装 mitmproxy：从 https://mitmproxy.org/ 下载官方安装包，或运行 `pipx install mitmproxy`。
+Tauri 还需要 Rust 稳定工具链和 [Tauri 平台开发依赖](https://v2.tauri.app/start/prerequisites/)：
+
+- Windows：Visual Studio C++ Build Tools、Windows SDK、WebView2。
+- macOS：Xcode Command Line Tools。
+- Linux：WebKitGTK、GTK 等系统开发库，参照官方说明。
+
+两种桌面后端都会启动并管理独立 mitmdump，不依赖对方的运行时。Tauri 包不包含 Electron 或 Node.js。
+
+## 打包
 
 ```sh
-npm run build     # TypeScript 检查与前端生产构建
-npm start         # 启动生产构建的桌面应用
-npm test          # 启动真实 mitmdump，验证端到端抓包与生命周期
-npm run test:desktop # 验证生产版 Electron 中的抓包与界面操作
-npm run test:https # 可选：访问 example.com，验证受信任 CA 下的 HTTPS CONNECT 解密；需要外网
-npm run dist      # 构建当前平台安装包，输出到 release/
-npm run dev:web   # 仅浏览器预览，明确显示 DEMO 模拟数据，不具备代理能力
+npm run dist:electron # 类型检查、Vue 生产构建、Electron 安装包与免安装版
+npm run dist:tauri    # 类型检查、相同 Vue 生产构建、Tauri v2 安装包
 ```
 
-打包时默认使用用户已有的 mitmproxy 安装。若需完全内置引擎，可将**当前平台**的官方 `mitmdump` 可执行文件及依赖放进 `vendor/`，打包后会复制到应用资源目录；请遵守引擎与第三方组件许可证。macOS / Linux 包需在对应系统上构建、签名；本项目不包含开发者签名凭据。
+- Electron 输出 `release/`；Windows 包含 NSIS 安装版与 portable。
+- Tauri 输出 `src-tauri/target/release/bundle/`；默认 Windows NSIS。其他平台可使用 `npx tauri build --bundles dmg`、`--bundles appimage` 等对应平台目标。
+- 两种打包方式均复用 `dist/`，并带上 `proxy/` 插件、图标。不同平台安装包请在对应平台构建。
+- 默认使用系统的 mitmdump。如需内置，可将对应平台的 `mitmdump` 与依赖放进 `vendor/`；两套打包配置都会复制该目录。请保留 mitmproxy 和第三方组件的许可证。
+- 当前不包含代码签名证书，不自动发布至 GitHub 或外部服务。日常修改执行检查与开发版测试即可，无需反复生成安装包。
 
-## 使用
+## 代码结构与本地接口
 
-1. 工具栏提供「代理」和「本地应用程序」两个独立开关。新安装默认启用本地应用程序；旧版本保存的设置保持普通代理模式。停止抓包后可以切换模式。
-2. **本地应用程序**：点击「开始抓包」后直接捕获本机应用的出站连接，无需设置代理。设置中可填写进程名 / PID（如 `chrome.exe,12345`），留空捕获全部本机应用；`!chrome.exe` 表示排除该进程。系统可能请求 mitmproxy 官方组件的驱动 / 管理员授权。已有长连接可能需要重新连接，其他本地抓包工具可能与之冲突。
-3. **代理**：在 `127.0.0.1:8080` 启动 HTTP/HTTPS 正向代理，需要将客户端 HTTP、HTTPS 代理均设置为该地址。应用不会自动修改系统代理。两种模式可同时启用。
-4. HTTP 测试（Windows 终端；macOS/Linux 把 `curl.exe` 改为 `curl`）：
+```text
+src/
+  App.vue                  共享三栏工作区
+  components/              Vue 3 单文件组件
+  workspace.ts             共享抓包、过滤、导出、批量事件状态
+  platform/
+    contract.ts            DesktopAPI：所有本地操作的接口约定
+    electron.ts            Electron 适配器 → preload 白名单 IPC
+    tauri.ts               Tauri 适配器 → Rust commands / events
+  desktop.ts               仅负责选择平台实现
+src-electron/
+  main.cjs                 窗口、IPC、设置、文件对话框
+  engine.cjs               Node.js 子进程、事件、完整会话缓存
+  session.cjs               会话校验、HAR URL 兼容
+  capture-config.cjs        抓包模式、上游参数验证
+  options.cjs               原生配置读取与类型检查
+  preload.cjs               沙盒中的最小桌面 API
+src-tauri/
+  src/lib.rs               Rust commands、对话框、应用生命周期
+  src/engine.rs            Tokio 子进程、流量事件、完整会话缓存
+  src/config.rs            设置、模式与原生选项验证
+  src/session.rs           原生会话和 HAR 流式文件写入
+  capabilities/            仅窗口控制与事件所需的权限
+proxy/                     两个后端共享的 mitmproxy Python 插件
+```
 
-   ```sh
-   curl.exe --noproxy "" -x http://127.0.0.1:8080 http://mitm.it
-   ```
+**Vue 业务组件只依赖 `DesktopAPI`**，不直接导入 Electron、Tauri、Node.js 或文件系统 API。接口覆盖：
 
-   上面是普通代理测试；本地应用程序模式使用 `curl.exe --noproxy "*" http://example.com`，无需指定代理。如使用进程筛选，请包含 curl.exe 或相应 PID。
+- 引擎快照、开始、停止、清空、流量与状态/日志事件；
+- 设置读写、动态读取 mitmdump 原生配置；
+- 按筛选结果保存会话/导出 HAR、打开会话；
+- 本地文件选择、证书目录、固定官方文档链接；
+- 窗口最小化、最大化、关闭与拖动，以及原生剪贴板写入。
 
-5. HTTPS：两种模式均需要信任 CA。首次启动后打开「证书 → 打开证书目录」，安装并信任 `mitmproxy-ca-cert.cer`（Windows）或 `mitmproxy-ca-cert.pem`（macOS/Linux）。本应用的 CA 与 mitmweb 默认目录分开，之前仅信任 mitmweb 的证书可能需要重新安装此处的证书。证书固定的应用可能无法解密。
-6. 点击请求查看 Headers、Body（Pretty/Raw/Hex）、概览和 Timing，支持复制 URL 对应的 cURL 命令（Bash/zsh 格式），收藏请求、按域名/类型/错误过滤和全文 URL 搜索。
-7. 保存 `.mitm-session` 或导出 HAR 1.2 时，仅包含当前列表中过滤后的请求，并保留列表顺序，包含域名、收藏、错误、类型和搜索条件的结果（包括滚动区域内的全部匹配项）。无匹配时保存空会话或空 HAR；停止代理后可打开之前保存的会话。
-8. 使用结束后恢复客户端原来的代理配置；停止抓包会关闭监听与本地捕获，退出应用会结束其子进程。
+Electron 使用 `contextIsolation` + sandbox + 来源检查；Tauri 使用 Rust commands、受限窗口 capabilities。外部请求内容作为文本展示，不作为 HTML 执行。自定义窗口栏在 Electron 使用系统 Window Controls Overlay，在 Tauri 使用窗口命令。macOS 的原生窗口行为需在对应平台验证。
 
-### 二级代理
+## 抓包与证书
 
-停止抓包后，在「代理设置」中开启「二级代理（上游代理）」，填写如 `http://127.0.0.1:7890` 的地址，保存后重新开始抓包。流量路径为：应用 → MITM Desktop → 上游代理 → 目标站点。支持 HTTP / HTTPS 上游代理；Basic 认证在原生选项 `upstream_auth` 中填写 `username:password`。地址栏中不嵌入账号密码，暂不支持 SOCKS5 上游和自动 PAC。
+1. **本地应用程序**：无需设置代理，默认捕获全部本机应用；在设置中填写 `chrome.exe,12345` 可按进程名/PID 选择，`!chrome.exe` 表示排除。系统可能请求 mitmproxy 官方组件授权，已有长连接需重新建立。
+2. **代理**：默认监听 `127.0.0.1:8080`，客户端 HTTP/HTTPS 代理均填写该地址。应用不自动修改系统代理；使用结束后自行恢复客户端配置。
+3. **HTTPS**：首次启动后打开「证书目录」，安装并信任 `mitmproxy-ca-cert.cer` 或 `.pem`。Electron 与 Tauri 使用各自的应用数据目录，CA 与 mitmweb 默认目录也分开；切换桌面后端时可能需要重新信任 CA。证书固定的客户端可能无法解密。
+4. **二级代理**：填写 `http://127.0.0.1:7890` 等 HTTP/HTTPS 上游代理地址。认证用原生选项 `upstream_auth`。上游失败时不回退直连；本地捕获通过 CONNECT 隧道转发，上游需允许目标端口。暂不支持 SOCKS5 上游。
+5. **附加模式**：每行一个原生模式，例如 `reverse:https://example.com@8082`、`socks5@1080`、`wireguard@51820`、`dns@5353`。平台和权限要求由引擎检查。
 
-普通代理模式直接使用 mitmproxy 的 upstream 模式；本地应用程序模式在建立连接前为 HTTP/HTTPS 请求设置上游 CONNECT 隧道，因此上游必须允许目标端口（包括 HTTP 的 80 端口）。上游故障时请求失败，不会自动直连。二级代理不能填写本应用自己的监听端口。HTTPS 到目标站点的解密仍使用本应用的 CA；上游代理的 TLS 证书按 mitmproxy 默认规则校验。
+```sh
+# 普通代理测试（macOS / Linux 使用 curl）
+curl.exe --noproxy "" -x http://127.0.0.1:8080 http://mitm.it
+# 本地应用程序抓包测试
+curl.exe --noproxy "*" http://example.com
+```
 
-默认监听回环地址。需要手机或局域网设备接入时，可将监听地址配置为本机网卡地址或 `0.0.0.0`；客户端填写桌面电脑的实际局域网 IP，并按需使用原生 `proxyauth` 配置客户端认证。
+监听地址可改为本机网卡 IP 或 `0.0.0.0` 以支持其他设备。CA 私钥文件 `mitmproxy-ca.pem` 请勿分享。
 
-本地模式使用 mitmproxy 官方 `--mode local[:进程筛选]`，不自行实现注入驱动。支持 Windows / macOS / Linux；Linux 需要较新内核及加载 eBPF 的权限，部分场景需在终端授权。官方说明：https://docs.mitmproxy.org/stable/concepts/modes/#local-capture
+## 保存、过滤与原生配置
 
-### mitmproxy 原生选项
+- 虚拟滚动只限制渲染数量，不丢弃流量。请求和完整正文没有人为条数上限；默认保留流式正文。实际容量受内存限制，尚无磁盘分页或崩溃恢复。
+- 域名、收藏、异常、类型和关键词过滤均作用于请求列表；会话保存和 HAR 导出使用**当前完整筛选结果及顺序**，不局限于屏幕可视行。
+- 类型分类为「全部、接口、文档、静态资源、媒体、文件、长连接、其他」。各类型互斥；WebSocket 握手/SSE 优先归长连接，附件下载归文件，其他优先按响应 Content-Type，缺失或通用二进制类型时按路径扩展名辅助判断。图片、脚本、样式与字体归静态资源；音视频及 HLS/DASH 归媒体。各标签数量包含当前域名、搜索、收藏/异常条件，类型数量之和等于“全部”。长连接标签仅用于分类，不新增消息或实时事件查看器。
+- `.mitm-session` 可停止抓包后重新打开，兼容之前的会话格式。旧会话中已截断的正文不能恢复。非标准 URL、CONNECT、失败请求不再阻止导入；HAR 使用兼容 URL 并保留 `_originalUrl`。
+- HAR 响应正文用 Base64；请求 `postData.text` 按 UTF-8 写入，二进制请求请使用原生会话文件。
+- 原生选项从当前 mitmdump 动态读取（本环境 12.2.3 提供 93 项），支持分类、搜索、类型/枚举校验、默认值与引擎说明。可设置 TLS、HTTP/2/3、WebSocket、过滤/DNS、映射修改、重放、保存、额外插件脚本等。
+- 模式、监听地址、目录、引擎生命周期等选项由专门控件管理；二级代理会强制 lazy 连接和关闭上游证书预取。其他配置停止后保存，下次启动生效。
+- 配置中的凭据仅密码输入遮挡并保存在本地，不通过命令行传递；这不等于加密凭据库。
+- 原生配置不代表已提供所有专用交互界面：尚无断点编辑、请求重发、WebSocket/TCP 消息检查器。
 
-「代理设置 → mitmproxy 原生选项」动态读取当前 mitmdump 的完整原生配置：提供实际类型、默认值、可选值与上游说明，不使用硬编码的选项清单。按常用、TLS/证书、HTTP/连接、过滤/DNS、映射/修改、重放/存储分类，也可搜索全部配置或仅显示已修改项。
+## 检查与测试
 
-- TLS：服务端验证、受信任 CA、TLS 版本、加密套件、客户端及自定义证书。
-- 协议：HTTP/2、HTTP/3、WebSocket、原始 TCP/UDP、连接策略。
-- 行为：禁用缓存和压缩、域名过滤、连接阻断、DNS、代理认证。
-- 修改与映射：`map_local`、`map_remote`、`modify_headers`、`modify_body`。
-- 重放与存储：客户端/服务端重放、原生文件读取与保存、正文上限、流式转发与保留。
-- 扩展：`scripts` 为额外 addon 路径，每行一项，始终保留桌面的抓包桥接脚本。
+```sh
+npm run check          # Vue + TypeScript 检查，不生成前端产物
+npm test               # Electron 引擎、完整正文、会话、HAR、上游转发测试
+npm run test:desktop   # 当前 Vue 源码 + Electron 的真实抓包与文件操作，不执行生产构建
+npm run test:virtual   # 10,000 条请求的虚拟滚动与筛选
+npm run test:https     # 外网 HTTPS 解密及二级代理；需要网络
+npm run check:tauri    # Rust 编译检查
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+npm run test:tauri     # Windows WebView2 + Rust 后端实际 HTTP 抓包测试，生成开发测试程序，不生成安装包
+```
 
-抓包设置中的「附加抓包模式」接受原生模式（每行一项），如 `reverse:https://example.com@8082`、`socks5@1080`、`wireguard@51820`、`dns@5353`、`tun`；具体可用性与权限由当前平台的引擎决定。`mode`、监听地址/端口、配置目录、引擎启停和桥接日志选项由桌面管理，在原生列表中明确标记。开启二级代理时，连接策略与上游证书预取由转发逻辑固定管理。
+Tauri 集成测试为 Windows WebView2 的 CDP 测试，使用临时配置和临时应用数据目录，不修改日常设置；其他平台需要相应 WebView 自动化工具。
 
-勾选「自定义」后修改值，取消勾选恢复默认。列表项每行一条，保留原生规则语法；保存时检查当前引擎是否支持以及类型、枚举是否正确，复杂表达式由启动时的 mitmproxy 进一步验证。设置统一在重新开始抓包后应用。敏感选项以密码输入显示，设置保存在应用数据目录，不会作为命令行参数传递；这不等同于加密保险库。
+## 依赖版本
 
-原生设置影响实际引擎，但不意味着桌面已实现对应的全部专用操作界面；例如 TCP/UDP 或 WebSocket 转发可配置，专用消息查看器仍未提供。
+2026-12-02 已核对并锁定最新稳定的 Vue 3.5.46、Vite 8.4.0、Vue 插件 6.1.0、`@lucide/vue` 1.85.0、Electron 45.5.0、electron-builder 26.18.0、Tauri v2 2.13.0 等。npm 使用 `package-lock.json`，Rust 使用 `src-tauri/Cargo.lock` 固定解析结果；不使用 Tauri 3 预览版。
 
-## 实现
+**兼容性例外**：TypeScript 最新版 7.0.2 与当前最新 `vue-tsc` 3.3.14 的类型检查接口不兼容，实测报 `ERR_PACKAGE_PATH_NOT_EXPORTED`；使用最新兼容的 TypeScript **6.0.3**。待 Vue 类型工具支持 TS 7 后可一起升级。`cross-spawn` / `tar` 通过兼容覆盖更新到已修复版本，`npm audit` 当前无已知漏洞。
 
-- `electron/main.cjs`：桌面窗口、受限 IPC、设置、文件对话框、会话与 HAR 导出。
-- `electron/engine.cjs`：独立 mitmdump 子进程生命周期、就绪检测、诊断和完整会话缓存，不按请求数量淘汰。
-- `electron/preload.cjs`：白名单桌面 API；渲染进程开启 sandbox 与 context isolation，禁用 Node.js。
-- `proxy/desktop_addon.py`：mitmproxy 官方 addon API，通过带前缀的 JSON 行向父进程发送流量快照，无额外控制端口。
-- `src/`：React 三栏工作区；请求列表与详情默认 1:1。拖动分隔线修改并保存比例，窗口缩放时保持该比例；双击分隔线或按 Home 恢复 1:1，方向键微调。左侧域名栏最小宽度 200px。
-- `tests/engine.test.cjs`：实际启动本机引擎，验证中文 JSON POST 抓取、响应合并、HAR、停止清理和端口冲突。
-
-证书和设置保存在 Electron 的应用专用 `userData` 目录，CA 与用户已有的 `~/.mitmproxy` 分离。抓包数据只缓存在内存，直到手动保存/导出；不会上传。
-
-## 当前边界
-
-- 首版聚焦 HTTP/HTTPS 查看，不含 Charles 的断点、Map Local、请求编辑重发、WebSocket 消息查看及系统代理自动接管。
-- 默认完整保留 HTTP 请求、响应和正文，不设 2,000 条淘汰、256 KiB 截断或 32 MiB 正文上限。大报文可流式转发，默认 `store_streamed_bodies=true`。如果自行配置正文限制或关闭流式正文保留，以原生设置为准。旧会话中已截断的内容无法恢复。
-- 会话当前保存在内存中，直到手动保存或清空；没有人为条数限制，但实际容量受可用内存、单条数据和运行时限制。尚不支持崩溃恢复或磁盘分页。
-- 正文大小为解压应用数据大小，不等于线上传输量；Timing 为发送、等待及接收阶段，不独立测量 DNS/TLS。
-- HAR 响应正文使用 Base64 保留二进制内容；请求正文按 UTF-8 写入 HAR `postData.text`，二进制请求请使用原生会话文件。
-- 导入不再限制 64 MiB / 2,000 条，仍会验证会话结构。CONNECT、WebSocket、失败请求及非标准请求地址可重新打开；HAR 对非标准地址生成兼容 URL 并在 `_originalUrl` 保留原始值。收藏状态、界面过滤条件不保存在会话中。
-- 示例会话明确标记 DEMO，不会混入真实抓包，也不支持保存为真实会话。
-
-上游项目：https://github.com/mitmproxy/mitmproxy （MIT）
+上游：https://github.com/mitmproxy/mitmproxy （MIT）。

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MITM Desktop",
+  "version": "0.1.0",
+  "identifier": "dev.mitm.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev:web",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "MITM Desktop",
+      "width": 1560,
+      "height": 980,
+      "minWidth": 1060,
+      "minHeight": 700,
+      "decorations": false,
+      "backgroundColor": "#172231"
+    }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../build/icon.ico", "../build/icon.png"],
+    "resources": {
+      "../proxy/": "proxy/",
+      "../vendor/": "vendor/"
+    }
+  }
+}
