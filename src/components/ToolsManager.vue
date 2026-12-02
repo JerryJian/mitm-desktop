@@ -3,11 +3,27 @@ import { ref } from 'vue'
 import { Plus, Trash2, FolderOpen } from '@lucide/vue'
 import type { ToolConfig } from '../types'
 import { desktop } from '../desktop'
+import { encodeText, decodeBase64, emptyTools } from '../debug'
 const props = defineProps<{ config: ToolConfig; busy: boolean; running: boolean }>()
 const emit = defineEmits<{ save: [value: ToolConfig]; close: [] }>()
 const draft = ref<ToolConfig>(JSON.parse(JSON.stringify(props.config)))
 const tab = ref<keyof ToolConfig>('breakpoints')
 const error = ref('')
+async function exportRules() {
+  try { await desktop?.saveDataFile('debug-rules.json', encodeText(JSON.stringify({ format: 'mitm-desktop-rules', version: 1, tools: draft.value }, null, 2))) }
+  catch (reason) { error.value = String(reason) }
+}
+async function importRules() {
+  try {
+    const file = await desktop?.readDataFile()
+    if (!file) return
+    const value = JSON.parse(decodeBase64(file.content))
+    if (value.format !== 'mitm-desktop-rules' || value.version !== 1 || !value.tools ||
+      Object.keys(emptyTools()).some(group => !Array.isArray(value.tools[group]))) throw new Error('无效的调试规则文件。')
+    draft.value = value.tools
+    error.value = ''
+  } catch (reason) { error.value = String(reason) }
+}
 function add() {
   const base = { id: crypto.randomUUID(), enabled: true, filter: '~u example.com' }
   if (tab.value === 'breakpoints') draft.value.breakpoints.push({ ...base, stage: 'request' })
@@ -31,7 +47,7 @@ function move(index: number, direction: number) {
   <div class="tools-manager">
     <div class="settings-tabs"><button v-for="[value, label] in [['breakpoints', '断点拦截'], ['mapLocal', 'Map Local 本地映射'], ['mapRemote', 'Map Remote 远程映射']]" :key="value" :class="{ active: tab === value }" @click="tab = value as keyof ToolConfig">{{ label }}</button></div>
     <p class="debug-note">匹配条件使用 mitmproxy 过滤表达式：<code>~u /api/</code> 匹配 URL，<code>~d example.com</code> 匹配域名，<code>~m POST</code> 匹配方法。可用 &amp;、|、! 组合。映射按顺序使用首条匹配规则。</p>
-    <button class="secondary" @click="add"><Plus :size="14" />添加规则</button>
+    <div class="modal-actions"><button class="secondary" @click="add"><Plus :size="14" />添加规则</button><button class="secondary" :disabled="!desktop" @click="importRules">导入规则</button><button class="secondary" :disabled="!desktop" @click="exportRules">导出规则</button></div>
     <div class="tool-rule-list">
       <article v-for="(rule, index) in draft[tab]" :key="rule.id" class="tool-rule">
         <div class="rule-heading"><label><input v-model="rule.enabled" type="checkbox" />启用规则 {{ index + 1 }}</label><div><button class="icon-button" title="上移规则" :disabled="index === 0" @click="move(index, -1)">↑</button><button class="icon-button" title="下移规则" :disabled="index === draft[tab].length - 1" @click="move(index, 1)">↓</button><button class="icon-button" title="删除规则" @click="draft[tab].splice(index, 1)"><Trash2 :size="14" /></button></div></div>
