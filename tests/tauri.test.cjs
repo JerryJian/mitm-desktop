@@ -102,6 +102,22 @@ test('Tauri v2 runs the shared Vue UI and captures through the Rust DesktopAPI',
   assert.equal(snapshot.flows.length, 1)
   assert.equal(snapshot.flows[0].response.statusCode, 200)
   assert.equal(requestHeaders[0]['if-none-match'], undefined)
+  await page.evaluate(() => window.desktop.start())
+  const replayed = await page.evaluate(async url => {
+    const tools = { breakpoints: [], mapLocal: [], mapRemote: [{ id: 'remote', enabled: true, filter: '~u /rust-remap', url }] }
+    await window.desktop.saveTools(tools)
+    const saved = await window.desktop.tools()
+    const status = await window.desktop.control({ action: 'status' })
+    const result = await window.desktop.control({ action: 'replay', requests: [{ method: 'GET', url, headers: [], body: '' }] })
+    return { saved, status, result }
+  }, `http://127.0.0.1:${origin.address().port}/rust-replay`)
+  assert.equal(replayed.saved.mapRemote.length, 1)
+  assert.equal(replayed.status.tools.mapRemote.length, 1)
+  assert.equal(replayed.result.job.total, 1)
+  await page.waitForFunction(async () => (await window.desktop.snapshot()).jobs.some(job => job.status === 'completed'))
+  const replaySnapshot = await page.evaluate(() => window.desktop.snapshot())
+  assert.equal(replaySnapshot.jobs[0].completed, 1)
+  await page.evaluate(() => window.desktop.stop())
   await page.screenshot({ path: path.resolve(__dirname, '../artifacts/tauri-vue-capture.png') })
   await page.evaluate(() => window.desktop.close()).catch(() => {})
 })

@@ -37,7 +37,25 @@ pub fn validate(data: &Value) -> Result<Vec<Value>> {
             return Err("会话文件包含无效的请求数据。".into());
         }
     }
-    Ok(flows.clone())
+    let mut result = flows.clone();
+    for flow in &mut result {
+        if !flow["websocket"].is_null() {
+            let messages = flow["websocket"]["messages"]
+                .as_array()
+                .ok_or("WebSocket 消息格式无效。")?;
+            if messages.iter().any(|message| {
+                !message["index"].is_u64()
+                    || !message["fromClient"].is_boolean()
+                    || !message["isText"].is_boolean()
+                    || !message["content"].is_string()
+                    || !message["timestamp"].is_number()
+            }) {
+                return Err("WebSocket 消息格式无效。".into());
+            }
+        }
+        flow["breakpoint"] = Value::Null;
+    }
+    Ok(result)
 }
 fn num(value: &Value) -> f64 {
     value.as_f64().unwrap_or(0.0)

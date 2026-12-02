@@ -1,4 +1,4 @@
-import type { EngineOptions, Flow, Log, ProxyState, Settings } from '../types'
+import type { ControlCommand, ControlResult, EngineOptions, Flow, Log, ProxyState, ReplayJob, Settings, ToolConfig } from '../types'
 
 /** OS operations available to the shared Vue workspace.
  * Implementations own transport, dialogs, storage, subprocesses and event cleanup.
@@ -7,7 +7,12 @@ import type { EngineOptions, Flow, Log, ProxyState, Settings } from '../types'
 export interface DesktopAPI {
   platform: string
   runtime: 'electron' | 'tauri'
-  snapshot(): Promise<{ state: ProxyState; flows: Flow[]; logs: Log[] }>
+  snapshot(): Promise<{ state: ProxyState; flows: Flow[]; logs: Log[]; jobs?: ReplayJob[] }>
+  control(command: ControlCommand): Promise<ControlResult>
+  tools(): Promise<ToolConfig>
+  saveTools(tools: ToolConfig): Promise<ToolConfig>
+  pickLocalFile(): Promise<string | null>
+  onJob(callback: (job: ReplayJob) => void): () => void
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>
   clear(): Promise<void>

@@ -11,7 +11,7 @@ use std::{
 use tauri::{AppHandle, Emitter};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::Command,
+    process::{ChildStdin, Command},
     sync::{Mutex, oneshot, watch},
 };
 
@@ -22,6 +22,10 @@ pub struct Capture {
     pub logs: Vec<Value>,
     pub stop: Option<oneshot::Sender<()>>,
     pub completed: Option<watch::Receiver<bool>>,
+    pub stdin: Option<Arc<Mutex<ChildStdin>>>,
+    pub pending: HashMap<String, oneshot::Sender<Result<Value>>>,
+    pub jobs: HashMap<String, Value>,
+    pub command_id: u64,
 }
 impl Default for Capture {
     fn default() -> Self {
@@ -32,6 +36,10 @@ impl Default for Capture {
             logs: vec![],
             stop: None,
             completed: None,
+            stdin: None,
+            pending: HashMap::new(),
+            jobs: HashMap::new(),
+            command_id: 0,
         }
     }
 }
@@ -187,7 +195,7 @@ impl Engine {
             .map_err(|e| format!("无法启动 mitmdump，请检查引擎路径：{e}"))?;
         let stdout = child.stdout.take().ok_or("无 stdout")?;
         let stderr = child.stderr.take().ok_or("无 stderr")?;
-        let mut stdin = child.stdin.take().ok_or("无 stdin")?;
+        let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or("无 stdin")?));
         let (stop_tx, stop_rx) = oneshot::channel();
         let (done_tx, done_rx) = watch::channel(false);
         let (ready_tx, ready_rx) = oneshot::channel::<()>();
@@ -195,6 +203,7 @@ impl Engine {
             let mut inner = self.inner.lock().await;
             inner.stop = Some(stop_tx);
             inner.completed = Some(done_rx);
+            inner.stdin = Some(stdin.clone());
         }
         let has_ready = Arc::new(AtomicBool::new(false));
         let (reader, reader_app, reader_settings, ready_flag) = (
@@ -223,6 +232,28 @@ impl Engine {
                         }
                         Ok(event) if event["type"] == "flow" => {
                             reader.accept(&reader_app, event["flow"].clone()).await
+                        }
+                        Ok(event) if event["type"] == "command" => {
+                            let id = event["id"].as_str().unwrap_or("");
+                            if let Some(sender) = reader.inner.lock().await.pending.remove(id) {
+                                let result = if let Some(error) = event["error"].as_str() {
+                                    Err(error.to_string())
+                                } else {
+                                    Ok(event["result"].clone())
+                                };
+                                let _ = sender.send(result);
+                            }
+                        }
+                        Ok(event) if event["type"] == "job" => {
+                            if let Some(id) = event["job"]["id"].as_str() {
+                                reader
+                                    .inner
+                                    .lock()
+                                    .await
+                                    .jobs
+                                    .insert(id.to_string(), event["job"].clone());
+                                let _ = reader_app.emit("proxy:job", event["job"].clone());
+                            }
                         }
                         Ok(event) if event["type"] == "diagnostic" => {
                             reader
@@ -253,8 +284,10 @@ impl Engine {
             let (result, stopped) = tokio::select! {
                 result = child.wait() => (result, false),
                 _ = stop_rx => {
+                    let mut stdin = stdin.lock().await;
                     let _ = stdin.write_all(b"@mitm-desktop:shutdown\n").await;
                     let _ = stdin.shutdown().await;
+                    drop(stdin);
                     let result = match tokio::time::timeout(std::time::Duration::from_secs(5), child.wait()).await {
                         Ok(result) => result,
                         Err(_) => { let _ = child.kill().await; child.wait().await }
@@ -282,6 +315,24 @@ impl Engine {
             {
                 let mut inner = engine.inner.lock().await;
                 inner.stop = None;
+                inner.stdin = None;
+                for flow in &mut inner.flows {
+                    if !flow["breakpoint"].is_null() {
+                        flow["breakpoint"] = Value::Null;
+                        let _ = app.emit("proxy:flow", flow.clone());
+                    }
+                }
+                for job in inner.jobs.values_mut() {
+                    if matches!(job["status"].as_str(), Some("running" | "stopping")) {
+                        job["status"] = json!("cancelled");
+                        job["finishedAt"] =
+                            json!(chrono::Utc::now().timestamp_millis() as f64 / 1000.0);
+                        let _ = app.emit("proxy:job", job.clone());
+                    }
+                }
+                for (_, sender) in inner.pending.drain() {
+                    let _ = sender.send(Err("引擎已退出。".into()));
+                }
             }
             engine.update(&app, next).await;
             drop(runtime);
@@ -318,6 +369,40 @@ impl Engine {
         let mut inner = self.inner.lock().await;
         inner.flows.clear();
         inner.indices.clear();
+    }
+    pub async fn control(&self, mut command: Value) -> Result<Value> {
+        if !matches!(
+            command["action"].as_str(),
+            Some("status" | "configure" | "replay" | "cancelReplay" | "resolve")
+        ) {
+            return Err("无效的引擎操作。".into());
+        }
+        let (id, stdin, receiver) = {
+            let mut inner = self.inner.lock().await;
+            if inner.state["status"] != "running" {
+                return Err("请先开始抓包，调试操作需要运行中的引擎。".into());
+            }
+            let stdin = inner.stdin.clone().ok_or("引擎未就绪。")?;
+            inner.command_id += 1;
+            let id = inner.command_id.to_string();
+            let (sender, receiver) = oneshot::channel();
+            inner.pending.insert(id.clone(), sender);
+            (id, stdin, receiver)
+        };
+        command["id"] = json!(id);
+        let mut bytes = serde_json::to_vec(&command).map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        if let Err(error) = stdin.lock().await.write_all(&bytes).await {
+            self.inner.lock().await.pending.remove(&id);
+            return Err(error.to_string());
+        }
+        let result = tokio::time::timeout(std::time::Duration::from_secs(15), receiver).await;
+        self.inner.lock().await.pending.remove(&id);
+        match result {
+            Ok(Ok(value)) => value,
+            Ok(Err(_)) => Err("引擎操作通道已关闭。".into()),
+            Err(_) => Err("引擎操作超时，请查看日志。".into()),
+        }
     }
     pub async fn selected(&self, ids: Vec<String>) -> Result<Vec<Value>> {
         let mut seen = std::collections::HashSet::new();

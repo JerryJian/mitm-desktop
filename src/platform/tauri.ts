@@ -4,7 +4,7 @@ export async function createTauriAdapter(): Promise<DesktopAPI> {
   const { listen } = await import('@tauri-apps/api/event')
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   const handlers = new Map<string, Set<(payload: any) => void>>()
-  for (const event of ['proxy:flow', 'proxy:state', 'proxy:log', 'app:menu']) {
+  for (const event of ['proxy:flow', 'proxy:state', 'proxy:log', 'proxy:job', 'app:menu']) {
     handlers.set(event, new Set())
     await listen(event, message => handlers.get(event)?.forEach(callback => callback(message.payload)))
   }
@@ -16,6 +16,11 @@ export async function createTauriAdapter(): Promise<DesktopAPI> {
   return {
     platform: await invoke<string>('platform'), runtime: 'tauri',
     snapshot: () => invoke('snapshot'), start: () => invoke('start'), stop: () => invoke('stop'),
+    control: command => invoke('control', { command }),
+    tools: () => invoke('tools'),
+    saveTools: value => invoke('save_tools', { value }),
+    pickLocalFile: () => invoke('pick_local_file'),
+    onJob: subscribe('proxy:job'),
     clear: () => invoke('clear'), settings: () => invoke('settings'),
     saveSettings: value => invoke('save_settings', { value }),
     engineOptions: executable => invoke('engine_options', { executable }),

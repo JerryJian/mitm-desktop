@@ -8,6 +8,7 @@ const { captureSettings, captureArgs } = require('./capture-config.cjs')
 const { normalizeNativeOptions } = require('./options.cjs')
 const fs = require('node:fs/promises')
 const { harUrl } = require('./session.cjs')
+const { randomUUID } = require('node:crypto')
 
 const PREFIX = '@mitm-desktop:'
 
@@ -83,6 +84,8 @@ class ProxyEngine extends EventEmitter {
     this.flows = new Map()
     this.state = { status: 'stopped', port: 8080, error: null, executable: '' }
     this.logs = []
+    this.jobs = new Map()
+    this.pending = new Map()
   }
 
   update(patch) {
@@ -171,6 +174,14 @@ class ProxyEngine extends EventEmitter {
             this.update({ status: 'running' })
             if (!settled) { settled = true; resolve(this.state) }
           } else if (event.type === 'flow') this.accept(event.flow)
+          else if (event.type === 'job') { this.jobs.set(event.job.id, event.job); this.emit('job', event.job) }
+          else if (event.type === 'command') {
+            const pending = this.pending.get(event.id)
+            if (pending) {
+              this.pending.delete(event.id); clearTimeout(pending.timer)
+              event.error ? pending.reject(new Error(event.error)) : pending.resolve(event.result)
+            }
+          }
           else if (event.type === 'diagnostic') this.log(event.message)
         } catch (error) { this.log(`桥接数据错误: ${error.message}`) }
       })
@@ -185,6 +196,13 @@ class ProxyEngine extends EventEmitter {
       child.on('close', code => {
         clearTimeout(timer)
         lines.close()
+        for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('引擎已退出。')) }
+        this.pending.clear()
+        for (const [id, flow] of this.flows) if (flow.breakpoint) this.accept({ ...flow, breakpoint: null })
+        for (const [id, job] of this.jobs) if (['running', 'stopping'].includes(job.status)) {
+          const stopped = { ...job, status: 'cancelled', finishedAt: Date.now() / 1000 }
+          this.jobs.set(id, stopped); this.emit('job', stopped)
+        }
         if (runtimeDirectory) fs.rm(runtimeDirectory, { recursive: true, force: true }).catch(error => this.log(error.message))
         if (this.child === child) this.child = null
         if (this.state.status === 'stopping') this.update({ status: 'stopped', error: null })
@@ -207,8 +225,21 @@ class ProxyEngine extends EventEmitter {
     return this.state
   }
 
+  control(command) {
+    if (!this.child || this.state.status !== 'running') return Promise.reject(new Error('请先开始抓包，调试操作需要运行中的引擎。'))
+    if (!command || !['configure', 'status', 'replay', 'cancelReplay', 'resolve'].includes(command.action)) return Promise.reject(new Error('无效的引擎操作。'))
+    const id = randomUUID()
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('引擎操作超时，请查看日志。')) }, 15000)
+      this.pending.set(id, { resolve, reject, timer })
+      this.child.stdin.write(JSON.stringify({ ...command, id }) + '\n', error => {
+        if (error) { clearTimeout(timer); this.pending.delete(id); reject(error) }
+      })
+    })
+  }
+
   clear() { this.flows.clear() }
-  snapshot() { return { state: this.state, flows: [...this.flows.values()], logs: this.logs } }
+  snapshot() { return { state: this.state, flows: [...this.flows.values()], logs: this.logs, jobs: [...this.jobs.values()] } }
 }
 
 module.exports = { ProxyEngine, toHar, findExecutable }

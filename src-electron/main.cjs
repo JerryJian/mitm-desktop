@@ -5,6 +5,7 @@ const { ProxyEngine, toHar, findExecutable } = require('./engine.cjs')
 const { validateSession } = require('./session.cjs')
 const { captureSettings } = require('./capture-config.cjs')
 const { normalizeNativeOptions, validateNativeOptions, discoverOptions } = require('./options.cjs')
+const { loadTools, saveTools } = require('./tools.cjs')
 
 let window
 let engine
@@ -67,6 +68,7 @@ app.whenReady().then(async () => {
   engine.on('flow', flow => send('proxy:flow', flow))
   engine.on('state', state => send('proxy:state', state))
   engine.on('log', log => send('proxy:log', log))
+  engine.on('job', job => send('proxy:job', job))
 
   // Only the application's own top-level renderer may invoke privileged IPC.
   const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
@@ -76,12 +78,22 @@ app.whenReady().then(async () => {
     return fn(...args)
   })
   handle('proxy:snapshot', () => engine.snapshot())
+  handle('proxy:control', command => engine.control(command))
+  handle('tools:get', () => loadTools(confdir))
+  handle('tools:save', tools => saveTools(engine, tools))
+  handle('tools:pick-file', async () => {
+    const result = await dialog.showOpenDialog(window, { properties: ['openFile'], title: '选择本地映射文件' })
+    return result.canceled ? null : result.filePaths[0]
+  })
   handle('window:minimize', () => window.minimize())
   handle('window:toggle-maximize', () => window.isMaximized() ? window.unmaximize() : window.maximize())
   handle('window:close', () => window.close())
   handle('proxy:start', () => engine.start(settings))
   handle('proxy:stop', () => engine.stop())
-  handle('proxy:clear', () => engine.clear())
+  handle('proxy:clear', () => {
+    if ([...engine.flows.values()].some(flow => flow.breakpoint)) throw new Error('请先处理暂停中的请求，再清空列表。')
+    engine.clear()
+  })
   handle('app:settings', () => settings)
   handle('app:engine-options', executable => {
     if (executable !== undefined && typeof executable !== 'string') throw new Error('无效的引擎路径。')

@@ -29,7 +29,8 @@
     "check:tauri": "cargo check --manifest-path src-tauri/Cargo.toml",
     "test:virtual": "node --test tests/virtual-table.test.cjs",
     "test:tauri": "node --test tests/tauri.test.cjs",
-    "test:release": "node --test tests/release.test.mjs"
+    "test:release": "node --test tests/release.test.mjs",
+    "test:debug": "node --test tests/debug-tools.test.cjs tests/debug-ui.test.cjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",

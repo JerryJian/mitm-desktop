@@ -1,10 +1,11 @@
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { desktop } from './desktop'
-import type { Flow, Log, ProxyState, Settings } from './types'
+import type { Flow, Header, Log, ProxyState, ReplayJob, ReplayRequest, Settings, ToolConfig } from './types'
 import { demoFlows } from './demo'
 import { duration } from './utils'
 import { categories, classifyFlow } from './classification'
 import { storedNumber } from './composables'
+import { emptyTools, requestForReplay } from './debug'
 
 export function useWorkspace() {
   const flows = shallowRef<Flow[]>([])
@@ -23,7 +24,13 @@ export function useWorkspace() {
   const view = ref('structure')
   const starred = ref(new Set<string>())
   const collapsed = ref(new Set<string>())
-  const modal = ref<'settings' | 'certificate' | 'connect' | null>(null)
+  const modal = ref<'settings' | 'certificate' | 'connect' | 'tools' | 'jobs' | 'editor' | 'compare' | null>(null)
+  const tools = ref<ToolConfig>(emptyTools())
+  const jobs = shallowRef<ReplayJob[]>([])
+  const editingFlow = shallowRef<Flow>()
+  const editorMode = ref<'replay' | 'request' | 'response'>('replay')
+  const compareBase = shallowRef<Flow>()
+  const compareRight = shallowRef<Flow>()
   const settingsTab = ref('capture')
   const toast = ref('')
   const busy = ref(false)
@@ -73,6 +80,54 @@ export function useWorkspace() {
   }) }
   function openModal(value: typeof modal.value) {
     draft.value = JSON.parse(JSON.stringify(settings.value)); settingsTab.value = 'capture'; modal.value = value; menu.value = false
+  }
+  function editSelected(breakpoint = false) {
+    if (!selectedFlow.value) return
+    editingFlow.value = JSON.parse(JSON.stringify(selectedFlow.value))
+    editorMode.value = breakpoint ? selectedFlow.value.breakpoint || 'request' : 'replay'
+    modal.value = 'editor'
+  }
+  function submitEdit(edit: ReplayRequest | { statusCode: number; headers: Header[]; body: string }) {
+    return run(async () => {
+      if (!desktop || !editingFlow.value) throw new Error('请在桌面应用中操作。')
+      if (editorMode.value === 'replay') {
+        await desktop.control({ action: 'replay', requests: [edit as ReplayRequest] })
+        notify('已提交重放任务，结果作为独立请求显示。')
+      } else {
+        await desktop.control({ action: 'resolve', flowId: editingFlow.value.id, stage: editorMode.value, edit })
+      }
+      modal.value = null
+    })
+  }
+  function resolveBreakpoint(drop = false) {
+    return run(async () => {
+      const flow = selectedFlow.value
+      if (!desktop || !flow?.breakpoint) throw new Error('当前请求没有等待中的断点。')
+      await desktop.control({ action: 'resolve', flowId: flow.id, stage: flow.breakpoint, drop })
+    })
+  }
+  function saveToolConfig(value: ToolConfig) { return run(async () => {
+    if (!desktop) throw new Error('请在桌面应用中保存规则。')
+    tools.value = await desktop.saveTools(value)
+    modal.value = null; notify(running.value ? '规则已保存并应用。' : '规则已保存，下次开始抓包生效。')
+  }) }
+  function replayVisible(repeat: number, interval: number) { return run(async () => {
+    if (!desktop || demo.value) throw new Error('请使用真实请求重放。')
+    await desktop.control({ action: 'replay', requests: visible.value.map(requestForReplay), repeat, interval })
+    notify('批量重放任务已开始。')
+  }) }
+  function cancelReplay(jobId: string) { return run(async () => { await desktop?.control({ action: 'cancelReplay', jobId }) }) }
+  function compareSelected() {
+    if (!selectedFlow.value) return
+    if (!compareBase.value) {
+      compareBase.value = JSON.parse(JSON.stringify(selectedFlow.value))
+      notify('已设为对比基准。选择另一条请求后点击“与基准对比”。')
+    } else {
+      compareRight.value = JSON.parse(JSON.stringify(selectedFlow.value)); modal.value = 'compare'
+    }
+  }
+  function selectById(id: string) {
+    resetFilters(); selected.value = id; showInspector.value = true; modal.value = null
   }
   function changeMode(key: 'captureProxy' | 'captureLocal') { return run(async () => {
     const next = { ...settings.value, [key]: !settings.value[key] }
@@ -133,9 +188,10 @@ export function useWorkspace() {
     }
   }) }
   function clear() { return run(async () => {
+    if (flows.value.some(flow => flow.breakpoint) && running.value) throw new Error('请先放行或终止暂停中的请求，再清空列表。')
     if (!demo.value) await desktop?.clear()
     clearPending()
-    flows.value = []; selected.value = null; starred.value.clear(); resetFilters(); notify('会话已清空')
+    flows.value = []; selected.value = null; starred.value.clear(); compareBase.value = undefined; resetFilters(); notify('会话已清空')
   }) }
   async function copy(text: string, label = '已复制到剪贴板') {
     try {
@@ -176,17 +232,21 @@ export function useWorkspace() {
       flushTimer ??= setTimeout(flush, 40)
     }), desktop.onState(next => { state.value = next; if (next.error) notify(next.error) }),
     desktop.onLog(log => { logs.value = [...logs.value.slice(-99), log] }),
+    desktop.onJob(job => {
+      const current = new Map(jobs.value.map(item => [item.id, item])); current.set(job.id, job); jobs.value = [...current.values()]
+    }),
     desktop.onMenu(action => {
       if (['open', 'save', 'export'].includes(action)) fileAction(action as 'open' | 'save' | 'export')
       else if (action === 'toggle') toggle()
       else if (action === 'settings' || action === 'certificate') openModal(action)
     }))
     try {
-      const [snapshot, saved] = await Promise.all([desktop.snapshot(), desktop.settings()])
+      const [snapshot, saved, savedTools] = await Promise.all([desktop.snapshot(), desktop.settings(), desktop.tools()])
       const merged = new Map(snapshot.flows.map(flow => [flow.id, flow]))
       for (const [id, flow] of pending) merged.set(id, flow)
       flows.value = [...merged.values()]; state.value = snapshot.state; logs.value = snapshot.logs
       settings.value = saved; draft.value = JSON.parse(JSON.stringify(saved))
+      tools.value = savedTools; jobs.value = snapshot.jobs || []
     } catch (error) { notify(String(error)) }
   })
   onBeforeUnmount(() => {
@@ -197,5 +257,7 @@ export function useWorkspace() {
     modal, settingsTab, toast, busy, menu, exportMenu, showLogs, showInspector, requestRatio, sidebarWidth, newestFirst,
     sortByDuration, sessionName, searchRef, running, transitioning, captureLabel, notify, run, resetFilters, loadDemo,
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
-    fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs }
+    fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
+    compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
+    cancelReplay, compareSelected, selectById }
 }

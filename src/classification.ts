@@ -39,7 +39,7 @@ export function classifyFlow(flow: Flow): Classification {
   const request = flow.request, response = flow.response
   const mime = (response?.contentType || header(response?.headers, 'content-type')).split(';')[0]!.trim().toLowerCase()
   const upgrade = `${header(request.headers, 'upgrade')},${header(response?.headers, 'upgrade')}`
-  if (/^wss?:/i.test(request.url) || /(^|,)\s*websocket\s*(,|$)/.test(upgrade) ||
+  if (flow.websocket || /^wss?:/i.test(request.url) || /(^|,)\s*websocket\s*(,|$)/.test(upgrade) ||
       header(request.headers, ':protocol') === 'websocket' || header(response?.headers, 'sec-websocket-accept')) {
     return { category: 'connection', kind: 'WebSocket' }
   }

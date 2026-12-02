@@ -18,6 +18,14 @@ function validateSession(data) {
         (flow.response !== null && (!message(flow.response) || !Number.isInteger(flow.response.statusCode) || !text(flow.response.reason)))) {
       throw new Error('会话文件包含无效的请求数据。')
     }
+    if (flow.websocket != null && (!Array.isArray(flow.websocket.messages) ||
+        flow.websocket.messages.some(message => !message || !Number.isInteger(message.index) ||
+          typeof message.fromClient !== 'boolean' || typeof message.isText !== 'boolean' ||
+          typeof message.content !== 'string' || !Number.isFinite(message.timestamp)))) {
+      throw new Error('会话文件包含无效的 WebSocket 消息。')
+    }
+    // A saved pause cannot control an expired connection in a new process.
+    flow.breakpoint = null
   }
   return data.flows
 }

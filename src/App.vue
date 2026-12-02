@@ -13,11 +13,17 @@ import RequestTable from './components/RequestTable.vue'
 import Inspector from './components/Inspector.vue'
 import NativeOptions from './components/NativeOptions.vue'
 import CaptureOptions from './components/CaptureOptions.vue'
+import RequestEditor from './components/RequestEditor.vue'
+import ToolsManager from './components/ToolsManager.vue'
+import ReplayManager from './components/ReplayManager.vue'
+import FlowCompare from './components/FlowCompare.vue'
 const { flows, state, settings, draft, logs, demo, selected, host, scope, query, filter, view, starred, collapsed,
   modal, settingsTab, toast, busy, menu, exportMenu, showLogs, showInspector, requestRatio, sidebarWidth, newestFirst,
   sortByDuration, sessionName, searchRef, running, transitioning, captureLabel, run, resetFilters, loadDemo,
   exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
-  fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs } = useWorkspace()
+  fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
+  compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
+  cancelReplay, compareSelected, selectById } = useWorkspace()
 const splitRef = ref<HTMLDivElement>()
 const viewMenu = ref(false)
 const isTauri = desktop?.runtime === 'tauri'
@@ -59,7 +65,7 @@ function headerPointer(event: PointerEvent) {
       <div class="brand"><div class="brand-mark"><Activity :size="22" /></div><span>mitm<span class="brand-light">desktop</span></span></div>
       <nav class="app-menu"><div class="menu-wrap"><button @click="menu = !menu">文件 <ChevronDown :size="11" /></button>
         <template v-if="menu"><div class="menu-backdrop" @click="menu = false" /><div class="dropdown"><button @click="fileAction('open')"><FolderOpen :size="15" /> 打开会话 <kbd>Ctrl O</kbd></button><button @click="fileAction('save')"><HardDrive :size="15" /> 保存会话 <kbd>Ctrl S</kbd></button><button @click="fileAction('export')"><ArrowDownToLine :size="15" /> 导出 HAR</button><hr /><button @click="loadDemo"><Layers3 :size="15" /> 浏览示例会话</button></div></template>
-      </div><button @click="openModal('settings')">代理</button><button @click="openModal('certificate')">证书</button><button @click="openModal('connect')">帮助</button></nav>
+      </div><button @click="openModal('settings')">代理</button><button @click="openModal('certificate')">证书</button><button @click="openModal('tools')">调试规则</button><button @click="openModal('jobs')">重放任务<span v-if="jobs.some(job => job.status === 'running')" class="tiny-dot live" /></button><button @click="openModal('connect')">帮助</button></nav>
       <div class="header-right"><span class="engine-state" :class="{ 'is-live': running, 'is-error': state.status === 'error' }"><span class="tiny-dot" />{{ running ? '引擎运行中' : transitioning ? '引擎连接中' : state.status === 'error' ? '引擎异常' : '引擎待命' }}</span></div>
       <div v-if="isTauri" class="window-controls"><button title="最小化" @click="desktop?.minimize?.()"><Minus :size="15" /></button><button title="最大化或还原" @click="desktop?.toggleMaximize?.()"><Square :size="13" /></button><button class="window-close" title="关闭窗口" @click="desktop?.close?.()"><X :size="17" /></button></div>
     </header>
@@ -122,16 +128,20 @@ function headerPointer(event: PointerEvent) {
             </div>
             <div class="list-footer"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '示例数据' : running ? '正在监听新请求' : '代理已停止' }}</span><span>{{ host || `${hosts.length} 个域名` }}<span class="footer-divider">/</span>全部保留 · {{ flows.length }} 条</span></div>
           </section>
-          <template v-if="showInspector"><div class="resize-handle" role="separator" aria-label="请求列表与详情分隔线" aria-orientation="vertical" :aria-valuenow="Math.round(requestRatio * 100)" :aria-valuemin="15" :aria-valuemax="85" tabindex="0" title="拖动调整列表与详情比例；双击恢复 1:1" @dblclick="requestRatio = .5" @keydown="splitKey" @pointerdown="splitDrag" /><Inspector :flow="selectedFlow" :starred="selected ? starred.has(selected) : false" @copy="copy" @star="selected && toggleSet(starred, selected)" @close="showInspector = false" /></template>
+          <template v-if="showInspector"><div class="resize-handle" role="separator" aria-label="请求列表与详情分隔线" aria-orientation="vertical" :aria-valuenow="Math.round(requestRatio * 100)" :aria-valuemin="15" :aria-valuemax="85" tabindex="0" title="拖动调整列表与详情比例；双击恢复 1:1" @dblclick="requestRatio = .5" @keydown="splitKey" @pointerdown="splitDrag" /><Inspector :flow="selectedFlow" :starred="selected ? starred.has(selected) : false" :running="running && !demo" :busy="busy" :has-compare-base="!!compareBase" @copy="copy" @star="selected && toggleSet(starred, selected)" @close="showInspector = false" @edit="editSelected()" @compare="compareSelected" @release="resolveBreakpoint()" @drop="resolveBreakpoint(true)" @edit-breakpoint="editSelected(true)" /></template>
         </div>
         <div v-if="showLogs" class="log-panel"><div><span><Terminal :size="13" />代理日志</span><button class="icon-button" title="关闭日志" @click="showLogs = false"><X :size="14" /></button></div><pre>{{ logs.length ? logs.map(log => `[${new Date(log.time).toLocaleTimeString()}] ${log.text}`).join('\n') : '暂无日志。' }}</pre></div>
       </main>
     </div>
     <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span><ShieldCheck :size="12" />数据仅保存在本机<span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
     <div v-if="toast" class="toast" role="status"><Check :size="16" /><span>{{ toast }}</span><button title="关闭提示" @click="toast = ''"><X :size="14" /></button></div>
-    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-heading"><div class="modal-icon"><Settings2 v-if="modal === 'settings'" :size="22" /><ShieldCheck v-else :size="22" /></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div><h2 id="modal-title">{{ modal === 'settings' ? '代理设置' : modal === 'certificate' ? 'HTTPS 证书' : '连接你的应用' }}</h2>
-      <template v-if="modal === 'settings'">
+    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal) }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-heading"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比' })[modal] }}</h2>
+      <ToolsManager v-if="modal === 'tools'" :config="tools" :busy="busy" :running="running" @save="saveToolConfig" @close="modal = null" />
+      <RequestEditor v-else-if="modal === 'editor' && editingFlow" :flow="editingFlow" :mode="editorMode" :busy="busy" @submit="submitEdit" @close="modal = null" />
+      <ReplayManager v-else-if="modal === 'jobs'" :flows="visible" :jobs="jobs" :busy="busy" :running="running && !demo" @start="replayVisible" @cancel="cancelReplay" @select="selectById" />
+      <template v-else-if="modal === 'compare' && compareBase && compareRight"><FlowCompare :left="compareBase" :right="compareRight" /><div class="modal-actions"><button class="secondary" @click="compareBase = undefined; modal = null">清除对比基准</button><button class="primary" @click="modal = null">关闭</button></div></template>
+      <template v-else-if="modal === 'settings'">
         <div class="settings-tabs" role="tablist" aria-label="设置分类"><button role="tab" :aria-selected="settingsTab === 'capture'" @click="settingsTab = 'capture'">抓包 / 转发</button><button role="tab" :aria-selected="settingsTab === 'native'" @click="settingsTab = 'native'">mitmproxy 原生选项 ({{ Object.keys(draft.nativeOptions).length }})</button></div>
         <NativeOptions v-if="settingsTab === 'native'" v-model="draft" /><template v-else><p>选择抓包方式，可以同时启用。停止抓包后可修改设置。</p><CaptureOptions v-model="draft" />
           <label v-if="draft.captureProxy || draft.extraModes.length" class="field-label">监听地址<input v-model="draft.listenHost" placeholder="127.0.0.1" /></label>

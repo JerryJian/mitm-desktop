@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ArrowLeftRight, Code2, Copy, FileCode2, FileJson2, LockKeyhole, Star, X } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { ArrowLeftRight, Code2, Copy, FileCode2, FileJson2, LockKeyhole, Star, X, Send, GitCompare } from '@lucide/vue'
 import type { Flow } from '../types'
 import { bytes, decodeBody, duration, elapsed, hexBody, prettyBody, toCurl } from '../utils'
 import JsonCode from './JsonCode.vue'
-const props = defineProps<{ flow?: Flow; starred: boolean }>()
-const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: [] }>()
+import WebSocketMessages from './WebSocketMessages.vue'
+const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean }>()
+const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
 const tab = ref('body')
+watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
 const format = ref('pretty')
+const tabs = computed(() => [
+  ['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时'],
+  ...(props.flow?.websocket ? [['websocket', '消息']] : []),
+])
 const message = computed(() => props.flow?.[side.value])
 const bodyText = computed(() => message.value ? format.value === 'hex' ? hexBody(message.value) : format.value === 'pretty' ? prettyBody(message.value) : decodeBody(message.value) : '')
 const overview = computed(() => {
@@ -38,8 +44,10 @@ const timings = computed(() => {
       <div class="inspector-url"><div class="request-meta"><span class="method" :class="`method-${flow.request.method.toLowerCase()}`">{{ flow.request.method }}</span><span class="protocol"><LockKeyhole :size="11" /> {{ flow.request.scheme.toUpperCase() }}</span><span>{{ flow.request.httpVersion }}</span></div>
         <div class="url-text">{{ flow.request.url }}</div><div class="url-actions"><span class="status-text" :class="{ 'danger-text': flow.error || (flow.response?.statusCode || 0) >= 400 }"><span class="tiny-dot" />{{ flow.error ? '请求失败' : flow.response ? `${flow.response.statusCode} ${flow.response.reason}` : '等待响应…' }}</span><button class="text-button" @click="emit('copy', toCurl(flow), 'cURL 已复制（Bash / zsh 格式）')"><Copy :size="12" /> 复制 cURL</button></div>
       </div>
+      <div class="inspector-debug-actions"><button class="text-button" :disabled="!running || busy || !!flow.websocket || flow.request.method === 'CONNECT'" @click="emit('edit')"><Send :size="13" />编辑重发</button><button class="text-button" @click="emit('compare')"><GitCompare :size="14" />{{ hasCompareBase ? '与基准对比' : '设为对比基准' }}</button><span v-if="flow.replayJobId" class="debug-note">重放请求</span></div>
+      <div v-if="flow.breakpoint" class="breakpoint-bar"><strong>{{ flow.breakpoint === 'request' ? '请求已暂停' : '响应已暂停' }}</strong><button :disabled="busy || !running" @click="emit('release')">继续</button><button :disabled="busy || !running" @click="emit('editBreakpoint')">修改后放行</button><button class="danger-text" :disabled="busy || !running" @click="emit('drop')">终止</button></div>
       <div class="message-switch"><button :class="{ active: side === 'request' }" @click="side = 'request'">请求</button><button :class="{ active: side === 'response' }" @click="side = 'response'">响应<i v-if="flow.response" /></button></div>
-      <div class="detail-tabs"><button v-for="[value, label] in [['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时']]" :key="value" :class="{ active: tab === value }" @click="tab = value!">{{ label }}<span v-if="value === 'headers' && message">{{ message.headers.length }}</span></button></div>
+      <div class="detail-tabs"><button v-for="[value, label] in tabs" :key="value" :class="{ active: tab === value }" @click="tab = value!">{{ label }}<span v-if="value === 'headers' && message">{{ message.headers.length }}</span><span v-if="value === 'websocket'">{{ flow.websocket?.messages.length || 0 }}</span></button></div>
       <div class="detail-content">
         <div v-if="tab === 'overview'" class="overview"><div class="section-label">基本信息</div><div v-for="[label, value] in overview" :key="label" class="overview-row"><span>{{ label }}</span><code>{{ value }}</code></div><div v-if="flow.error" class="notice error-notice">{{ flow.error }}</div></div>
         <div v-if="tab === 'headers'" class="headers-view"><div class="section-title"><span>{{ side === 'response' ? '响应报文头' : '请求报文头' }}</span><button class="icon-button" title="复制报文头" :disabled="!message?.headers.length" @click="emit('copy', (message?.headers || []).map(([k, v]) => `${k}: ${v}`).join('\n'))"><Copy :size="13" /></button></div>
@@ -51,6 +59,7 @@ const timings = computed(() => {
           <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
         </template>
         <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>
+        <WebSocketMessages v-if="tab === 'websocket' && flow.websocket" :flow="flow" @copy="emit('copy', $event)" />
       </div>
     </template>
   </aside>

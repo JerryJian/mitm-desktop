@@ -26,7 +26,38 @@ export interface Flow {
   error: string | null
   client: string
   server: string
+  breakpoint?: 'request' | 'response' | null
+  replayJobId?: string | null
+  sourceId?: string | null
+  websocket?: {
+    messages: WebSocketMessage[]
+    closed: boolean
+    closeCode: number | null
+    closeReason: string | null
+  } | null
 }
+export interface WebSocketMessage {
+  index: number; fromClient: boolean; isText: boolean; content: string; timestamp: number; dropped: boolean
+}
+export interface ReplayRequest { method: string; url: string; headers: Header[]; body: string; sourceId?: string }
+export interface ReplayJob {
+  id: string; status: 'running' | 'stopping' | 'completed' | 'cancelled' | 'failed'
+  total: number; completed: number; failed: number; flowIds: string[]; startedAt: number; finishedAt: number | null; error?: string
+}
+export interface MatchRule { id: string; enabled: boolean; filter: string }
+export interface ToolConfig {
+  breakpoints: (MatchRule & { stage: 'request' | 'response' })[]
+  mapLocal: (MatchRule & { file: string; statusCode: number; contentType: string })[]
+  mapRemote: (MatchRule & { url: string })[]
+}
+export type ControlCommand =
+  | { action: 'status' }
+  | { action: 'configure'; tools: ToolConfig }
+  | { action: 'replay'; requests: ReplayRequest[]; repeat?: number; interval?: number }
+  | { action: 'cancelReplay'; jobId: string }
+  | { action: 'resolve'; flowId: string; stage: 'request' | 'response'; drop?: boolean;
+      edit?: ReplayRequest | { statusCode: number; headers: Header[]; body: string } }
+export interface ControlResult { tools?: ToolConfig; jobs?: ReplayJob[]; job?: ReplayJob }
 export interface ProxyState {
   status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
   port: number

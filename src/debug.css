@@ -1,0 +1,48 @@
+.inspector-debug-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid #e3e8ef; background: #f9fbfd; flex-shrink: 0; }
+.breakpoint-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 7px 12px; background: #fff6e4; color: #8a6218; border-bottom: 1px solid #e9dab7; flex-shrink: 0; }
+.breakpoint-bar strong { margin-right: auto; font-weight: 550; }
+.breakpoint-bar button { padding: 3px 6px; border: 1px solid #e3d1ad; border-radius: 3px; background: #fffaf0; }
+.request-name .breakpoint-marker { color: #b87913; font-family: sans-serif; flex-shrink: 0; font-weight: 700; }
+.debug-note { margin: 9px 0; color: #617185; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.debug-modal { width: min(1040px, calc(100vw - 48px)); max-height: 94vh; }
+.debug-modal h3 { font-size: 16px; color: #3a536a; margin-top: 13px; }
+.debug-modal input, .debug-modal textarea, .debug-modal select { font: inherit; color: #344c61; }
+.debug-modal select, .debug-modal textarea { border: 1px solid #d7e1eb; border-radius: 4px; background: white; padding: 6px 8px; }
+.editor-request-line { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 4fr); gap: 12px; align-items: start; }
+.editor-body { display: block; width: 100%; resize: vertical; min-height: 120px; font-family: Consolas, monospace !important; line-height: 1.6; white-space: pre; overflow: auto; }
+.request-editor .field-label textarea { font-family: Consolas, monospace; line-height: 1.6; white-space: pre; }
+.tools-manager .settings-tabs { flex-wrap: wrap; gap: 8px 18px; }
+.settings-tabs button.active { color: #207b65; border-bottom: 2px solid #209678; }
+.tool-rule-list { margin-top: 12px; max-height: 49vh; overflow: auto; scrollbar-color: #c3d0dc transparent; }
+.tool-rule { padding: 10px 12px; margin: 7px 0; border: 1px solid #dce5ed; border-radius: 4px; background: #fafcfd; }
+.rule-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; color: #48627b; }
+.rule-heading label { display: inline-flex; align-items: center; gap: 6px; }
+.rule-heading input, .websocket-view input { accent-color: #209678; }
+.rule-heading > div { display: flex; gap: 4px; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.replay-manager progress { width: 100%; height: 9px; accent-color: #209678; }
+.replay-manager .tool-rule p { margin: 8px 0; }
+.compare-urls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; color: #4b677e; overflow-wrap: anywhere; }
+.compare-scroll { max-height: 52vh; overflow: auto; border: 1px solid #dce5ed; }
+.compare-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.compare-table thead { position: sticky; top: 0; background: #eff3f7; }
+.compare-table th, .compare-table td { border: 1px solid #e2e8ef; padding: 4px 8px; text-align: left; vertical-align: top; }
+.compare-table th:first-child { width: 55px; }
+.compare-table td:first-child { color: #8192a3; font-variant-numeric: tabular-nums; }
+.compare-table pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; color: #3f586c; }
+.compare-table .changed td:nth-child(2) { background: #fff0f0; }
+.compare-table .changed td:nth-child(3) { background: #edf8f0; }
+.websocket-view { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; padding: 10px; gap: 8px; overflow: auto; }
+.websocket-view .section-title { font-size: 14px !important; flex-shrink: 0; }
+.websocket-view label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 400; }
+.websocket-list { flex: 1 1 0; min-height: 90px; max-height: 48%; overflow: auto; border: 1px solid #e0e6ee; }
+.websocket-table { min-width: 450px; table-layout: fixed; border: 0; }
+.websocket-table thead { position: sticky; top: 0; }
+.websocket-table th:first-child { width: 45px; }
+.websocket-table th:nth-child(2) { width: 48%; }
+.websocket-table td { white-space: normal !important; color: #52697f; }
+.websocket-table tbody tr { cursor: pointer; }
+.websocket-table tbody tr.selected td { background: #e3f2ec; }
+.websocket-payload { min-height: 100px; flex: 1 1 0; display: flex; flex-direction: column; }
+.websocket-payload pre { flex: 1; min-height: 0; margin: 0; padding: 8px; overflow: auto; white-space: pre; background: #f8fafc; border: 1px solid #e1e8ef; line-height: 1.6; color: #3f586c; }
+@media (max-width: 1100px) { .app-header { gap: 10px; } .app-menu > button { padding: 0 7px; } }

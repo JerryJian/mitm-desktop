@@ -63,7 +63,7 @@ function resizeKey(event: KeyboardEvent, index: number) {
         <tr v-for="{ flow, index } in rows" :key="flow.id" :aria-rowindex="index + 2" :class="{ selected: selected === flow.id, 'failed-row': flow.error }" tabindex="0" :aria-selected="selected === flow.id" @click="$emit('select', flow)" @keydown.enter="$emit('select', flow)">
           <td class="number-col"><Star v-if="starred.has(flow.id)" :size="11" fill="currentColor" class="is-starred" /><template v-else>{{ newestFirst ? flows.length - index : index + 1 }}</template></td>
           <td><span class="method" :class="`method-${flow.request.method.toLowerCase()}`">{{ flow.request.method }}</span></td>
-          <td class="request-name"><div><span :title="flow.request.url">{{ flow.request.path }}</span><LockKeyhole v-if="flow.request.scheme === 'https'" :size="10" /></div><small>{{ flow.request.host }}</small></td>
+          <td class="request-name"><div><span v-if="flow.breakpoint" class="breakpoint-marker" :title="flow.breakpoint === 'request' ? '请求断点等待中' : '响应断点等待中'">Ⅱ</span><span :title="flow.request.url">{{ flow.request.path }}</span><LockKeyhole v-if="flow.request.scheme === 'https'" :size="10" /></div><small>{{ flow.request.host }}</small></td>
           <td><span class="status-code" :class="{ error: flow.error || (flow.response?.statusCode || 0) >= 400, redirect: !flow.error && (flow.response?.statusCode || 0) >= 300 && (flow.response?.statusCode || 0) < 400 }">{{ flow.error ? 'ERR' : flow.response?.statusCode || '•••' }}</span></td>
           <td><span class="content-type" :class="`type-${contentKind(flow).toLowerCase()}`">{{ contentKind(flow) }}</span></td>
           <td class="numeric">{{ flow.response ? bytes(flow.response.bodySize) : '—' }}</td>

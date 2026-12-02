@@ -4,5 +4,7 @@ export function createElectronAdapter(): DesktopAPI | undefined {
   return api ? {
     ...api, runtime: 'electron',
     saveSettings: value => api.saveSettings(JSON.parse(JSON.stringify(value))),
+    control: command => api.control(JSON.parse(JSON.stringify(command))),
+    saveTools: value => api.saveTools(JSON.parse(JSON.stringify(value))),
   } : undefined
 }

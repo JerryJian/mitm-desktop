@@ -1,4 +1,4 @@
-"""Bounded, one-way IPC from mitmproxy to the Electron parent process."""
+"""Flow events and correlated debug commands shared by both desktop backends."""
 import base64
 import asyncio
 import json
@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 from mitmproxy import ctx, http
 from mitmproxy.connection import Server
 from mitmproxy.net.server_spec import ServerSpec
+sys.path.insert(0, os.path.dirname(__file__))
+from desktop_tools import DebugTools
 
 PREFIX = "@mitm-desktop:"
 
@@ -37,6 +39,7 @@ def message_data(message):
 
 class DesktopBridge:
     def __init__(self):
+        self.tools = DebugTools(emit, self.snapshot)
         address = os.environ.get("MITM_DESKTOP_UPSTREAM_PROXY", "")
         self.upstream = None
         if address:
@@ -48,8 +51,13 @@ class DesktopBridge:
         if options_file:
             with open(options_file, encoding="utf-8") as options:
                 ctx.options.update(**json.load(options))
+        tools_file = os.path.join(ctx.options.confdir, "desktop-tools.json")
+        if os.path.isfile(tools_file):
+            with open(tools_file, encoding="utf-8") as tools:
+                self.tools.configure(json.load(tools))
 
     def requestheaders(self, flow: http.HTTPFlow):
+        self.tools.prepare_headers(flow)
         # Native upstream mode sets .via itself. Local capture has no upstream
         # mode, so route it here before the lazy server connection is opened.
         if self.upstream is not None and flow.server_conn.via != self.upstream:
@@ -65,9 +73,22 @@ class DesktopBridge:
         # A dedicated stdin message lets mitmproxy run addon.done() and flush
         # native save/replay/HAR state before exiting. No control port is opened.
         try:
-            line = await asyncio.to_thread(sys.stdin.readline)
-            if line.strip() == "@mitm-desktop:shutdown":
-                ctx.master.shutdown()
+            while True:
+                line = await asyncio.to_thread(sys.stdin.readline)
+                if not line or line.strip() == "@mitm-desktop:shutdown":
+                    self.tools.shutdown()
+                    ctx.master.shutdown()
+                    return
+                command = {}
+                try:
+                    parsed = json.loads(line)
+                    if not isinstance(parsed, dict):
+                        raise ValueError("引擎操作必须是对象。")
+                    command = parsed
+                    result = await self.tools.command(command)
+                    emit({"type": "command", "id": command.get("id"), "result": result})
+                except Exception as error:
+                    emit({"type": "command", "id": command.get("id"), "error": str(error)})
         except (OSError, ValueError):
             pass
 
@@ -97,19 +118,51 @@ class DesktopBridge:
                     "error": flow.error.msg if flow.error else None,
                     "client": str(flow.client_conn.peername),
                     "server": str(flow.server_conn.peername),
+                    "breakpoint": flow.metadata.get("desktop_breakpoint"),
+                    "replayJobId": flow.metadata.get("desktop_job_id"),
+                    "sourceId": flow.metadata.get("desktop_source_id"),
+                    "websocket": {
+                        "messages": [
+                            {"index": index, "fromClient": message.from_client, "isText": message.is_text,
+                             "content": base64.b64encode(message.content).decode("ascii"),
+                             "timestamp": message.timestamp, "dropped": message.dropped}
+                            for index, message in enumerate(flow.websocket.messages)
+                        ],
+                        "closed": flow.websocket.timestamp_end is not None,
+                        "closeCode": flow.websocket.close_code,
+                        "closeReason": flow.websocket.close_reason,
+                    } if flow.websocket else None,
                 },
             })
         except Exception as exc:
             emit({"type": "diagnostic", "message": f"Unable to serialize flow: {exc}"})
 
-    def request(self, flow: http.HTTPFlow):
+    async def request(self, flow: http.HTTPFlow):
+        await self.tools.request(flow)
         self.snapshot(flow)
 
+    def responseheaders(self, flow: http.HTTPFlow):
+        self.tools.response_headers(flow)
+
     def response(self, flow: http.HTTPFlow):
+        self.tools.response(flow)
         self.snapshot(flow)
+        if not flow.intercepted:
+            self.tools.finish(flow)
 
     def error(self, flow: http.HTTPFlow):
         self.snapshot(flow)
+        self.tools.finish(flow)
+
+    def websocket_start(self, flow: http.HTTPFlow):
+        self.snapshot(flow)
+
+    def websocket_message(self, flow: http.HTTPFlow):
+        self.snapshot(flow)
+
+    def websocket_end(self, flow: http.HTTPFlow):
+        self.snapshot(flow)
+        self.tools.active.pop(flow.id, None)
 
 
 addons = [DesktopBridge()]

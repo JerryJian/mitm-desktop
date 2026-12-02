@@ -293,7 +293,7 @@ test('transparent HTTP forwarding uses the addon upstream CONNECT route', { time
     '--set', `confdir=${confdir}`, '--set', 'connection_strategy=lazy', '--set', 'upstream_cert=false',
     '-s', path.resolve(__dirname, '../proxy/desktop_addon.py'),
   ], {
-    windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, PYTHONIOENCODING: 'utf-8', MITM_DESKTOP_UPSTREAM_PROXY: `http://127.0.0.1:${upstream.address().port}` },
   })
   const lines = readline.createInterface({ input: child.stdout })

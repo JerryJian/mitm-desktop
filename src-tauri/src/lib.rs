@@ -1,6 +1,7 @@
 mod config;
 mod engine;
 mod session;
+mod tools;
 
 use config::{Result, Settings};
 use engine::Engine;
@@ -38,7 +39,63 @@ fn platform() -> &'static str {
 #[tauri::command]
 async fn snapshot(state: State<'_, Arc<Desktop>>) -> Result<Value> {
     let capture = state.engine.inner.lock().await;
-    Ok(json!({"state":capture.state,"flows":capture.flows,"logs":capture.logs}))
+    Ok(
+        json!({"state":capture.state,"flows":capture.flows,"logs":capture.logs,"jobs":capture.jobs.values().collect::<Vec<_>>()}),
+    )
+}
+#[tauri::command]
+async fn control(state: State<'_, Arc<Desktop>>, command: Value) -> Result<Value> {
+    state.engine.control(command).await
+}
+#[tauri::command]
+async fn tools(state: State<'_, Arc<Desktop>>) -> Result<Value> {
+    let file = state.engine.confdir.join("desktop-tools.json");
+    if !file.exists() {
+        return Ok(tools::defaults());
+    }
+    tools::validate(
+        serde_json::from_slice(&std::fs::read(file).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?,
+    )
+}
+#[tauri::command]
+async fn save_tools(state: State<'_, Arc<Desktop>>, value: Value) -> Result<Value> {
+    let _guard = state.operation.lock().await;
+    let value = tools::validate(value)?;
+    let status = state.engine.inner.lock().await.state["status"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    if status == "starting" || status == "stopping" {
+        return Err("引擎正在切换状态，请稍后保存规则。".into());
+    }
+    if status == "running" {
+        state
+            .engine
+            .control(json!({"action":"configure","tools":value}))
+            .await?;
+    }
+    let file = state.engine.confdir.join("desktop-tools.json");
+    std::fs::write(file, serde_json::to_vec(&value).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok(value)
+}
+#[tauri::command]
+async fn pick_local_file(app: AppHandle) -> Result<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("选择本地映射文件")
+            .blocking_pick_file()
+            .map(|file| {
+                file.into_path()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .map_err(|e| e.to_string())
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn settings(state: State<'_, Arc<Desktop>>) -> Result<Settings> {
@@ -103,6 +160,17 @@ async fn stop(app: AppHandle, state: State<'_, Arc<Desktop>>) -> Result<Value> {
 }
 #[tauri::command]
 async fn clear(state: State<'_, Arc<Desktop>>) -> Result<()> {
+    if state
+        .engine
+        .inner
+        .lock()
+        .await
+        .flows
+        .iter()
+        .any(|flow| !flow["breakpoint"].is_null())
+    {
+        return Err("请先处理暂停中的请求，再清空列表。".into());
+    }
     state.engine.clear().await;
     Ok(())
 }
@@ -286,6 +354,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             platform,
             snapshot,
+            control,
+            tools,
+            save_tools,
+            pick_local_file,
             settings,
             engine_options,
             save_settings,
