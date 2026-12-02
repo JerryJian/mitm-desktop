@@ -54,6 +54,11 @@ pub fn validate(data: &Value) -> Result<Vec<Value>> {
             }
         }
         flow["breakpoint"] = Value::Null;
+        if !flow["websocket"].is_null() {
+            flow["websocket"]["holding"] = json!(false);
+            flow["websocket"]["pending"] = json!([]);
+            flow["websocket"]["closed"] = json!(true);
+        }
     }
     Ok(result)
 }

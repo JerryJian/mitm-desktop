@@ -26,6 +26,7 @@ function validateSession(data) {
     }
     // A saved pause cannot control an expired connection in a new process.
     flow.breakpoint = null
+    if (flow.websocket) { flow.websocket.holding = false; flow.websocket.pending = []; flow.websocket.closed = true }
   }
   return data.flows
 }

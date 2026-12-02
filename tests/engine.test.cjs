@@ -33,6 +33,16 @@ function sampleFlow(id, url = 'example.com:443') {
   }
 }
 
+test('imported WebSocket captures cannot retain expired interception controls', () => {
+  const flow = { ...sampleFlow('saved-ws'), breakpoint: 'request',
+    websocket: { messages: [], closed: false, holding: true, pending: [0] } }
+  const [restored] = validateSession({ format: 'mitm-desktop-session', version: 1, flows: [flow] })
+  assert.equal(restored.breakpoint, null)
+  assert.equal(restored.websocket.closed, true)
+  assert.equal(restored.websocket.holding, false)
+  assert.deepEqual(restored.websocket.pending, [])
+})
+
 test('sessions retain more than 2000 requests and round-trip nonstandard request targets', () => {
   const engine = new ProxyEngine({ addonPath: '', vendorDir: '', confdir: '' })
   for (let i = 0; i < 3005; i++) engine.accept(sampleFlow(`flow-${i}`))
