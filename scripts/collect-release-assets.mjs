@@ -1,4 +1,4 @@
-import { readdir, mkdir, copyFile } from 'node:fs/promises'
+import { readdir, mkdir, copyFile, readFile } from 'node:fs/promises'
 import { resolve, join, basename, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTag } from './release-metadata.mjs'
@@ -19,28 +19,42 @@ export function expectedAssets(version, runtime, platform, arch) {
 export const allExpectedAssets = version => ['electron', 'tauri'].flatMap(runtime =>
   platforms.flatMap(({ platform, arch }) => expectedAssets(version, runtime, platform, arch)))
 
-async function files(directory, recursive) {
+async function files(directory) {
   const entries = await readdir(directory, { withFileTypes: true })
   const result = []
   for (const entry of entries) {
     const path = join(directory, entry.name)
     if (entry.isFile()) result.push(path)
-    else if (recursive && entry.isDirectory()) result.push(...await files(path, true))
   }
   return result
 }
 export async function collectAssets({ root = process.cwd(), version, runtime, platform, arch, rustTarget }) {
   const expected = expectedAssets(version, runtime, platform, arch)
-  if (runtime === 'tauri' && !/^(x86_64-pc-windows-msvc|x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu)$/.test(rustTarget || '')) {
+  const targets = { 'win-x64': 'x86_64-pc-windows-msvc', 'linux-x64': 'x86_64-unknown-linux-gnu', 'linux-arm64': 'aarch64-unknown-linux-gnu' }
+  if (runtime === 'tauri' && rustTarget !== targets[`${platform}-${arch}`]) {
     throw new Error('Missing or invalid Rust target.')
   }
   const source = runtime === 'electron' ? resolve(root, 'release') : resolve(root, 'src-tauri/target', rustTarget, 'release/bundle')
-  const candidates = (await files(source, runtime === 'tauri')).filter(path => /\.(exe|deb|AppImage)$/i.test(path) && !basename(path).includes('__uninstaller'))
+  let productName
+  if (runtime === 'tauri') {
+    const config = JSON.parse(await readFile(resolve(root, 'src-tauri/tauri.conf.json'), 'utf8'))
+    if (!config.productName || config.version !== version) throw new Error('Tauri product/version does not match the release.')
+    productName = config.productName
+  }
   const output = resolve(root, 'release-assets')
   await mkdir(output, { recursive: true })
   const copied = []
   for (const name of expected) {
-    const matches = candidates.filter(path => runtime === 'electron' ? basename(path) === name : extname(path).toLowerCase() === extname(name).toLowerCase())
+    const extension = extname(name)
+    const folder = extension === '.AppImage' ? 'appimage' : extension === '.deb' ? 'deb' : 'nsis'
+    // Tauri leaves linuxdeploy AppImages and an unpacked AppDir in bundle/.
+    // Inspect only the final bundle directory, then require the current product,
+    // version and architecture. Never treat every *.AppImage as a deliverable.
+    const candidates = await files(runtime === 'tauri' ? join(source, folder) : source)
+    const aliases = arch === 'x64' ? ['x64', 'x86_64', 'amd64'] : ['arm64', 'aarch64']
+    const sourceNames = new Set(runtime === 'electron' ? [name] : aliases.map(alias =>
+      `${productName}_${version}_${alias}${platform === 'win' ? '-setup.exe' : extension}`))
+    const matches = candidates.filter(path => sourceNames.has(basename(path)))
     if (matches.length !== 1) throw new Error(`Expected exactly one package for ${name}; found ${matches.length} in ${source}`)
     await copyFile(matches[0], join(output, name))
     copied.push(name)

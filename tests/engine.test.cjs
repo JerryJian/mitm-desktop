@@ -6,7 +6,8 @@ const { once } = require('node:events')
 const { mkdtemp, rm, readFile } = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
-const { spawn } = require('node:child_process')
+const { spawn, execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 const readline = require('node:readline')
 const { ProxyEngine, toHar, findExecutable } = require('../src-electron/engine.cjs')
 const { captureArgs, captureSettings } = require('../src-electron/capture-config.cjs')
@@ -179,19 +180,38 @@ test('invalid port and missing configured executable return actionable errors', 
 })
 
 test('capture modes preserve regular compatibility and support local-only and combined capture', () => {
-  assert.deepEqual(captureArgs({ port: 8080 }), ['--mode', 'regular', '--listen-host', '127.0.0.1', '--listen-port', '8080'])
+  assert.deepEqual(captureArgs({ port: 8080 }), ['--mode', 'regular@127.0.0.1:8080'])
   assert.deepEqual(captureArgs({ port: 8080, captureProxy: false, captureLocal: true }), ['--mode', 'local'])
   assert.deepEqual(captureArgs({ port: 8080, captureProxy: false, captureLocal: true, localTargets: 'chrome.exe, 1234' }), ['--mode', 'local:chrome.exe,1234'])
-  assert.deepEqual(captureArgs({ port: 8080, captureProxy: true, captureLocal: true, localTargets: '!curl.exe' }), ['--mode', 'regular', '--listen-host', '127.0.0.1', '--listen-port', '8080', '--mode', 'local:!curl.exe'])
+  assert.deepEqual(captureArgs({ port: 8080, captureProxy: true, captureLocal: true, localTargets: '!curl.exe' }), ['--mode', 'regular@127.0.0.1:8080', '--mode', 'local:!curl.exe'])
   assert.throws(() => captureArgs({ captureProxy: false, captureLocal: false }), /至少启用/)
   assert.throws(() => captureSettings({ localTargets: 'chrome.exe,,123' }), /空项/)
   assert.throws(() => captureSettings({ localTargets: 'chrome@8080' }), /无效/)
   assert.deepEqual(captureArgs({ port: 8080, upstreamEnabled: true, upstreamUrl: 'http://127.0.0.1:7890' }),
-    ['--mode', 'upstream:http://127.0.0.1:7890', '--listen-host', '127.0.0.1', '--listen-port', '8080'])
+    ['--mode', 'upstream:http://127.0.0.1:7890@127.0.0.1:8080'])
   assert.throws(() => captureSettings({ port: 8080, upstreamEnabled: true, upstreamUrl: 'http://localhost:8080' }), /循环/)
   assert.throws(() => captureSettings({ upstreamEnabled: true, upstreamUrl: 'socks5://localhost:1080' }), /HTTP\/HTTPS/)
   assert.throws(() => captureSettings({ upstreamEnabled: true, upstreamUrl: 'http://name:password@localhost:7890' }), /账号密码/)
   assert.deepEqual(captureArgs({ port: 8080, captureProxy: false, extraModes: ['socks5@1080', 'dns@5353'] }), ['--mode', 'socks5@1080', '--mode', 'dns@5353', '--listen-host', '127.0.0.1'])
+})
+
+test('mitmdump validates proxy plus local without assigning the proxy port to local capture', { timeout: 30000 }, async () => {
+  const run = promisify(execFile)
+  const executable = findExecutable('', path.resolve(__dirname, '../vendor'))
+  await assert.rejects(run(executable, ['--options', '--mode', 'regular', '--listen-host', '127.0.0.1',
+    '--listen-port', '8080', '--mode', 'local'], { windowsHide: true, timeout: 10000 }),
+    error => /Cannot spawn multiple servers on the same address/.test(error.stderr))
+  for (const settings of [
+    { port: 8080, captureProxy: true, captureLocal: true },
+    { port: 8080, captureProxy: true, captureLocal: true, upstreamEnabled: true, upstreamUrl: 'http://127.0.0.1:7890' },
+    { port: 8080, captureProxy: true, captureLocal: true, extraModes: ['socks5'] },
+  ]) {
+    // --options validates the real engine configuration without starting a local
+    // redirector, loading a driver or intercepting any user's applications.
+    const args = captureArgs(settings)
+    assert.ok(!args.includes('--listen-port'))
+    await run(executable, ['--options', ...args], { windowsHide: true, timeout: 10000 })
+  }
 })
 
 test('installed engine options expose real types and validate native overrides', { timeout: 30000 }, async t => {

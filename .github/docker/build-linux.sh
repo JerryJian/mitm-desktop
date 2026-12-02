@@ -7,7 +7,7 @@ case "$(uname -m):${RELEASE_ARCH}" in
 esac
 
 echo "Build baseline: $(. /etc/os-release; echo "$PRETTY_NAME") / $(uname -m)"
-ldd --version | head -n 1
+ldd --version
 node --version
 rustc --version
 npm ci

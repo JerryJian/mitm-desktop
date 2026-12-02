@@ -135,14 +135,13 @@ impl Settings {
             args.extend([
                 "--mode".into(),
                 if self.upstream_enabled {
-                    format!("upstream:{}", self.upstream_url)
+                    format!(
+                        "upstream:{}@{}:{}",
+                        self.upstream_url, self.listen_host, self.port
+                    )
                 } else {
-                    "regular".into()
+                    format!("regular@{}:{}", self.listen_host, self.port)
                 },
-                "--listen-host".into(),
-                self.listen_host.clone(),
-                "--listen-port".into(),
-                self.port.to_string(),
             ]);
         }
         if self.capture_local {
@@ -158,7 +157,7 @@ impl Settings {
         for mode in &self.extra_modes {
             args.extend(["--mode".into(), mode.trim().into()]);
         }
-        if !self.capture_proxy && !self.extra_modes.is_empty() {
+        if !self.extra_modes.is_empty() {
             args.extend(["--listen-host".into(), self.listen_host.clone()]);
         }
         Ok(args)
@@ -246,14 +245,7 @@ mod tests {
         let settings = settings.validate().unwrap();
         assert_eq!(
             settings.mode_args().unwrap(),
-            vec![
-                "--mode",
-                "upstream:http://127.0.0.1:7890",
-                "--listen-host",
-                "127.0.0.1",
-                "--listen-port",
-                "8080"
-            ]
+            vec!["--mode", "upstream:http://127.0.0.1:7890@127.0.0.1:8080"]
         );
         assert!(
             Settings {
@@ -303,5 +295,34 @@ mod tests {
         assert!(validate_options(&bad, &schema).is_err());
         let bad = serde_json::from_value(json!({"connection_strategy":"invalid"})).unwrap();
         assert!(validate_options(&bad, &schema).is_err());
+    }
+    #[test]
+    fn combined_modes_bind_only_the_explicit_proxy() {
+        let settings = Settings {
+            capture_proxy: true,
+            capture_local: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            settings.mode_args().unwrap(),
+            vec!["--mode", "regular@127.0.0.1:8080", "--mode", "local"]
+        );
+        let settings = Settings {
+            extra_modes: vec!["socks5".into()],
+            ..settings
+        };
+        assert_eq!(
+            settings.mode_args().unwrap(),
+            vec![
+                "--mode",
+                "regular@127.0.0.1:8080",
+                "--mode",
+                "local",
+                "--mode",
+                "socks5",
+                "--listen-host",
+                "127.0.0.1"
+            ]
+        );
     }
 }

@@ -8,6 +8,7 @@ import { validateMetadata, parseTag } from '../scripts/release-metadata.mjs'
 import { expectedAssets, allExpectedAssets, collectAssets } from '../scripts/collect-release-assets.mjs'
 import { writeChecksums } from '../scripts/release-checksums.mjs'
 import { publishDraft } from '../scripts/github-draft-release.mjs'
+import { spawnSync } from 'node:child_process'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 async function fixture(t) {
@@ -43,13 +44,39 @@ test('collectors exclude unpacked Electron binaries and normalize Tauri bundle n
   const copied = await collectAssets({ root: directory, version: '1.0.0', runtime: 'electron', platform: 'win', arch: 'x64' })
   assert.equal(copied.length, 2)
   const bundle = join(directory, 'src-tauri/target/aarch64-unknown-linux-gnu/release/bundle')
+  await mkdir(join(directory, 'src-tauri'), { recursive: true })
+  await writeFile(join(directory, 'src-tauri/tauri.conf.json'), JSON.stringify({ productName: 'MITM Desktop', version: '1.0.0' }))
   for (const [folder, file] of [['deb', 'MITM Desktop_1.0.0_arm64.deb'], ['appimage', 'MITM Desktop_1.0.0_aarch64.AppImage']]) {
     await mkdir(join(bundle, folder), { recursive: true })
     await writeFile(join(bundle, folder, file), `test ${file}`)
   }
+  // Reproduce the CI layout: downloaded tools have the same extension as the
+  // actual package, and AppDir may itself contain resources named *.AppImage.
+  for (const helper of ['linuxdeploy-aarch64.AppImage', 'linuxdeploy-plugin-appimage-aarch64.AppImage',
+    'MITM Desktop_0.9.0_aarch64.AppImage', 'MITM Desktop_1.0.0_x86_64.AppImage']) {
+    await writeFile(join(bundle, 'appimage', helper), 'helper or unrelated package')
+  }
+  await mkdir(join(bundle, 'appimage/MITM Desktop.AppDir/resources'), { recursive: true })
+  await writeFile(join(bundle, 'appimage/MITM Desktop.AppDir/resources/MITM Desktop_1.0.0_aarch64.AppImage'), 'not the installer')
   const tauri = await collectAssets({ root: directory, version: '1.0.0', runtime: 'tauri', platform: 'linux', arch: 'arm64', rustTarget: 'aarch64-unknown-linux-gnu' })
   assert.deepEqual(tauri, expectedAssets('1.0.0', 'tauri', 'linux', 'arm64'))
   assert.match(await readFile(join(directory, 'release-assets', tauri[0]), 'utf8'), /test /)
+  await assert.rejects(collectAssets({ root: directory, version: '1.0.0', runtime: 'tauri',
+    platform: 'linux', arch: 'x64', rustTarget: 'aarch64-unknown-linux-gnu' }), /Rust target/)
+})
+test('Linux diagnostic command consumes all output under pipefail without SIGPIPE', async () => {
+  const script = await readFile(join(root, '.github/docker/build-linux.sh'), 'utf8')
+  const line = script.split('\n').find(line => line.startsWith('ldd --version'))
+  assert.ok(line)
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash'
+  const result = spawnSync(bash, ['-c', [
+    'set -euo pipefail',
+    'ldd() { printf "glibc-test\\n"; for ((i=0; i<2000; i++)); do printf "%0100d\\n" 0; done; }',
+    line,
+    'printf "\\ndiagnostic-succeeded\\n"',
+  ].join('\n')], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })
+  assert.equal(result.status, 0, result.stderr || result.error?.message)
+  assert.match(result.stdout, /diagnostic-succeeded/)
 })
 test('checksum generation rejects incomplete matrices and hashes every package', async t => {
   const directory = await fixture(t)

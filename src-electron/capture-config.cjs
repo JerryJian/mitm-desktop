@@ -42,10 +42,13 @@ function captureArgs(settings) {
   const { captureProxy, captureLocal, localTargets, upstreamEnabled, upstreamUrl, listenHost, extraModes } = captureSettings(settings)
   if (!captureProxy && !captureLocal && !extraModes.length) throw new Error('请至少启用「代理」或「本地应用程序」一种抓包方式，或填写附加模式。')
   const args = []
-  if (captureProxy) args.push('--mode', upstreamEnabled ? `upstream:${upstreamUrl}` : 'regular', '--listen-host', listenHost, '--listen-port', String(settings.port))
+  // A global listen_port also applies to local/tun during mitmproxy's address
+  // validation. Bind only the explicit proxy mode, leaving non-listening modes
+  // with no port and additional servers with their own defaults/@port.
+  if (captureProxy) args.push('--mode', `${upstreamEnabled ? `upstream:${upstreamUrl}` : 'regular'}@${listenHost}:${settings.port}`)
   if (captureLocal) args.push('--mode', localTargets ? `local:${localTargets}` : 'local')
   for (const mode of extraModes) args.push('--mode', mode)
-  if (!captureProxy && extraModes.length) args.push('--listen-host', listenHost)
+  if (extraModes.length) args.push('--listen-host', listenHost)
   return args
 }
 
