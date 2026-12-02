@@ -24,6 +24,9 @@ export interface Request extends Message {
 }
 export interface Response extends Message { statusCode: number; reason: string }
 export interface Flow {
+  kind?: 'http' | 'dns' | 'tcp' | 'udp'
+  nativeFlow?: string
+  protocolData?: { request?: unknown; response?: unknown; messages?: WebSocketMessage[]; closed?: boolean }
   id: string
   request: Request
   response: Response | null

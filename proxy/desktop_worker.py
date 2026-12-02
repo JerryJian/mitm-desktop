@@ -12,6 +12,9 @@ from desktop_tools import request_from
 
 
 def restore(value):
+    if value.get("kind") in ("dns", "tcp", "udp"):
+        from mitmproxy.io import FlowReader
+        return next(FlowReader(io.BytesIO(base64.b64decode(value["nativeFlow"], validate=True))).stream())
     flow = http.HTTPFlow(
         connection.Client(peername=("127.0.0.1", 0), sockname=("127.0.0.1", 0)),
         connection.Server(address=(value["request"]["host"], value["request"].get("port", 80))),

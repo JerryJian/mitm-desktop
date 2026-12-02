@@ -7,6 +7,7 @@ const target = ref('http://127.0.0.1:3000')
 const port = ref(8082)
 const error = ref('')
 const socksPort = ref(1080)
+const dnsPort = ref(5353)
 const wgPort = ref(51820)
 const tunName = ref('mitm-tun')
 const transparentPort = ref(8083)
@@ -36,6 +37,14 @@ function reverse() {
 }
 </script>
 <template>
+  <details class="tool-rule"><summary>添加 DNS 代理</summary>
+    <label class="field-label">DNS 端口<input v-model.number="dnsPort" type="number" /></label>
+    <label class="field-label">上游 DNS 服务器（每行一项，留空使用系统解析）<textarea :value="Array.isArray(model.nativeOptions.dns_name_servers) ? model.nativeOptions.dns_name_servers.join('\n') : ''" @input="model.nativeOptions.dns_name_servers = ($event.target as HTMLTextAreaElement).value.split('\n').filter(Boolean)" /></label>
+    <label><input type="checkbox" :checked="model.nativeOptions.dns_use_hosts_file !== false" @change="model.nativeOptions.dns_use_hosts_file = ($event.target as HTMLInputElement).checked" />解析时使用 hosts 文件</label>
+    <button class="secondary" @click="addPortMode('dns', dnsPort)">添加 DNS 模式</button>
+    <p class="debug-note">在客户端 DNS 工具中指定本机地址及此端口。查询、应答、TTL、记录类型及返回码会在请求列表和 JSON 正文显示。应用不修改系统 DNS 设置。</p>
+    <p v-if="error" class="notice error-notice">{{ error }}</p>
+  </details>
   <details class="tool-rule">
     <summary>添加 WireGuard / TUN / 透明代理</summary>
     <label class="field-label">WireGuard UDP 端口<input v-model.number="wgPort" type="number" /></label>

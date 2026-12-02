@@ -36,6 +36,8 @@ function byExtension(extension: string): Classification | undefined {
  * extension fallback. Long-connection classification does not imply a message viewer.
  */
 export function classifyFlow(flow: Flow): Classification {
+  if (flow.kind === 'dns') return { category: 'api', kind: 'DNS' }
+  if (flow.kind === 'tcp' || flow.kind === 'udp') return { category: 'connection', kind: flow.kind.toUpperCase() }
   const request = flow.request, response = flow.response
   const mime = (response?.contentType || header(response?.headers, 'content-type')).split(';')[0]!.trim().toLowerCase()
   const upgrade = `${header(request.headers, 'upgrade')},${header(response?.headers, 'upgrade')}`

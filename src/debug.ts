@@ -1,11 +1,14 @@
 import type { Flow, Header, ReplayRequest, WebSocketMessage } from './types'
 
 export const emptyTools = () => ({ breakpoints: [], mapLocal: [], mapRemote: [] })
-export const requestForReplay = (flow: Flow): ReplayRequest => ({
+export const requestForReplay = (flow: Flow): ReplayRequest => {
+  if (flow.kind && flow.kind !== 'http') throw new Error('客户端重放仅支持 HTTP 请求，请先过滤 DNS / TCP / UDP 会话。')
+  return ({
   method: flow.request.method, url: flow.request.url,
   headers: flow.request.headers.filter(([name]) => !name.startsWith(':')).map(([name, value]) => [name, value]),
   body: flow.request.body, sourceId: flow.id,
-})
+  })
+}
 export function encodeText(text: string) {
   const bytes = new TextEncoder().encode(text)
   let binary = ''

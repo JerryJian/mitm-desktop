@@ -256,7 +256,7 @@ class DebugTools:
                 values = command.get("flows", [])
                 if not isinstance(values, list) or not values:
                     raise ValueError("请至少选择一条有响应的 HTTP 请求。")
-                flows = [restore(value) for value in values if value.get("response") and not value.get("websocket")]
+                flows = [restore(value) for value in values if value.get("response") and not value.get("websocket") and value.get("kind", "http") == "http"]
                 if not flows:
                     raise ValueError("没有可用于服务端重放的 HTTP 响应。")
                 ctx.options.update(server_replay_reuse=bool(command.get("reuse", True)),

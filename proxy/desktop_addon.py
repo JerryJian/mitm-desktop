@@ -94,6 +94,10 @@ class DesktopBridge:
 
     def snapshot(self, flow: http.HTTPFlow):
         try:
+            if flow.type != "http":
+                from desktop_protocols import snapshot
+                emit({"type": "flow", "flow": snapshot(flow)})
+                return
             request = message_data(flow.request)
             request.update({
                 "method": flow.request.method,
@@ -163,6 +167,15 @@ class DesktopBridge:
     def websocket_end(self, flow: http.HTTPFlow):
         self.snapshot(flow)
         self.tools.active.pop(flow.id, None)
+
+    def dns_request(self, flow):
+        self.snapshot(flow)
+
+    def dns_response(self, flow):
+        self.snapshot(flow)
+
+    def dns_error(self, flow):
+        self.snapshot(flow)
 
 
 addons = [DesktopBridge()]
