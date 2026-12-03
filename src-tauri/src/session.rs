@@ -54,6 +54,15 @@ pub fn validate(data: &Value) -> Result<Vec<Value>> {
             }
         }
         flow["breakpoint"] = Value::Null;
+        if !flow["sse"].is_null() {
+            if !flow["sse"]["closed"].is_boolean()
+                || (!flow["sse"]["error"].is_null() && !flow["sse"]["error"].is_string())
+                || (!flow["sse"]["buffered"].is_null() && !flow["sse"]["buffered"].is_boolean())
+            {
+                return Err("会话文件包含无效的 SSE 状态。".into());
+            }
+            flow["sse"]["closed"] = json!(true);
+        }
         if !flow["websocket"].is_null() {
             flow["websocket"]["holding"] = json!(false);
             flow["websocket"]["pending"] = json!([]);

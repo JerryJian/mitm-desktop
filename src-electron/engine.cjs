@@ -223,7 +223,9 @@ class ProxyEngine extends EventEmitter {
         lines.close()
         for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('引擎已退出。')) }
         this.pending.clear()
-        for (const [id, flow] of this.flows) if (flow.breakpoint) this.accept({ ...flow, breakpoint: null })
+        for (const [id, flow] of this.flows) if (flow.breakpoint || (flow.sse && !flow.sse.closed)) {
+          this.accept({ ...flow, breakpoint: null, ...(flow.sse ? { sse: { ...flow.sse, closed: true } } : {}) })
+        }
         for (const [id, job] of this.jobs) if (['running', 'stopping'].includes(job.status)) {
           const stopped = { ...job, status: 'cancelled', finishedAt: Date.now() / 1000 }
           this.jobs.set(id, stopped); this.emit('job', stopped)

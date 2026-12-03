@@ -32,7 +32,7 @@
     "test:release": "node --test tests/release.test.mjs",
     "test:debug": "node --test tests/debug-tools.test.cjs tests/debug-ui.test.cjs",
     "test:system-proxy": "node --test tests/system-proxy.test.cjs",
-    "test:features": "node --test tests/native-rules.test.ts tests/native-rule-engine.test.cjs tests/content-views.test.ts tests/code-languages.test.ts tests/har-import.test.ts tests/curl-import.test.ts tests/offline-worker.test.cjs tests/protocols.test.cjs tests/system-proxy-unix.test.cjs tests/standalone-replay.test.cjs"
+    "test:features": "node --test tests/native-rules.test.ts tests/native-rule-engine.test.cjs tests/content-views.test.ts tests/code-languages.test.ts tests/har-import.test.ts tests/curl-import.test.ts tests/offline-worker.test.cjs tests/protocols.test.cjs tests/system-proxy-unix.test.cjs tests/standalone-replay.test.cjs tests/sse.test.ts tests/sse-engine.test.cjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -47,6 +47,7 @@
     "@lezer/highlight": "1.2.5",
     "@lucide/vue": "1.85.0",
     "@tauri-apps/api": "2.13.0",
+    "eventsource-parser": "4.1.3",
     "jwt-decode": "4.0.0",
     "protobufjs": "8.8.1",
     "vue": "3.5.46",

@@ -18,7 +18,17 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   const origin = http.createServer((req, res) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
-    req.on('end', () => { records.push({ path: req.url, method: req.method, body }); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ path: req.url, body })) })
+    req.on('end', () => {
+      records.push({ path: req.url, method: req.method, body })
+      if (req.url === '/events-ui') {
+        res.setHeader('content-type', 'text/event-stream')
+        const first = JSON.stringify({ text: 'SSE 界面验证', items: Array.from({ length: 200 }, (_, index) => ({ index, value: 'long message payload' })) })
+        res.end(': heartbeat\nretry: 1000\nid: event-1\nevent: update\ndata: ' + first + '\n\n' +
+          Array.from({ length: 60 }, (_, index) => `data: {"index":${index}}\n\n`).join('') + 'data: [DONE]\n\n')
+        return
+      }
+      res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ path: req.url, body }))
+    })
   }).listen(0, '127.0.0.1')
   origin.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)) })
   origin.on('upgrade', (req, socket) => {
@@ -73,6 +83,13 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await row.waitFor()
   await typeFilter.getByRole('button', { name: '全选', exact: true }).click()
   await typeFilter.getByRole('button', { name: '完成', exact: true }).click()
+  await page.locator('.app-menu').getByRole('button', { name: '文件', exact: true }).click()
+  const menuCoversFilter = await page.getByRole('button', { name: '筛选请求类型', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect()
+    return !!document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('.dropdown, .menu-backdrop')
+  })
+  assert.equal(menuCoversFilter, true)
+  await page.locator('.menu-backdrop').click({ position: { x: 700, y: 500 } })
   await page.getByRole('button', { name: '编辑重发', exact: true }).click()
   await page.getByLabel('请求方法', { exact: true }).fill('POST')
   await page.getByLabel('请求地址', { exact: true }).fill(base + '/changed')
@@ -122,6 +139,23 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await page.locator('.websocket-payload pre').filter({ hasText: '00 01 ff' }).waitFor()
   await page.locator('.websocket-table tbody tr').first().click()
   await page.locator('.websocket-payload pre').filter({ hasText: 'hello-ui' }).waitFor()
+  await get(base + '/events-ui')
+  await page.locator('.flow-table tbody tr').filter({ hasText: '/events-ui' }).click()
+  await page.locator('.detail-tabs').getByRole('button', { name: '消息', exact: true }).click()
+  await page.getByRole('textbox', { name: 'SSE 消息内容', exact: true }).filter({ hasText: '[DONE]' }).waitFor()
+  assert.equal(await page.locator('.sse-view tbody tr').count(), 62)
+  await page.locator('.sse-view tbody tr').first().click()
+  await page.getByRole('textbox', { name: 'SSE 消息内容', exact: true }).filter({ hasText: 'SSE 界面验证' }).waitFor()
+  await page.waitForFunction(() => {
+    const list = document.querySelector('.sse-view .websocket-list')
+    const preview = document.querySelector('.sse-view .cm-scroller')
+    const outer = document.querySelector('.detail-content.sse-detail')
+    return list && preview && outer && list.scrollHeight > list.clientHeight &&
+      preview.scrollHeight > preview.clientHeight && outer.scrollHeight <= outer.clientHeight + 1
+  })
+  assert.equal(await page.locator('.sse-view').getByRole('checkbox', { name: '跟随最新', exact: true }).isChecked(), false)
+  await page.getByRole('button', { name: '复制 Data', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: '已复制到剪贴板' }).waitFor()
 
   // The new import path uses the same native dialogs as the other backend.
   await page.getByRole('button', { name: '导入 cURL', exact: true }).click()

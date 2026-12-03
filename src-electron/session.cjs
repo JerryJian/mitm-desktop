@@ -27,6 +27,12 @@ function validateSession(data) {
     // A saved pause cannot control an expired connection in a new process.
     flow.breakpoint = null
     if (flow.websocket) { flow.websocket.holding = false; flow.websocket.pending = []; flow.websocket.closed = true }
+    if (flow.sse != null) {
+      if (typeof flow.sse !== 'object' || typeof flow.sse.closed !== 'boolean' ||
+          (flow.sse.error != null && typeof flow.sse.error !== 'string') ||
+          (flow.sse.buffered != null && typeof flow.sse.buffered !== 'boolean')) throw new Error('会话文件包含无效的 SSE 状态。')
+      flow.sse.closed = true
+    }
   }
   return data.flows
 }

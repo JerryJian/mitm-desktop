@@ -12,13 +12,17 @@ import { detectPreview, previewFormats, previewText } from '../content-views'
 import type { PreviewFormat } from '../content-views'
 import { storedBoolean } from '../composables'
 import { bodyFilename } from '../body-filename'
+import { isSSE } from '../sse'
+import SSEMessages from './SSEMessages.vue'
 const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean; demo?: boolean; transitioning?: boolean }>()
 const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
 const tab = ref('body')
 const urlExpanded = ref(false)
 watch(() => props.flow?.id, () => { urlExpanded.value = false })
-watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
+watch(() => props.flow?.id, () => {
+  if ((tab.value === 'websocket' && !props.flow?.websocket) || (tab.value === 'sse' && !isSSE(props.flow))) tab.value = 'body'
+})
 const format = ref('preview')
 const wrapBody = storedBoolean('mitm-desktop:body-wrap')
 const previewFormat = ref<PreviewFormat | 'auto'>('auto')
@@ -36,6 +40,7 @@ async function saveBody() {
 const tabs = computed(() => [
   ['overview', '概览'], ['headers', '报文头'], ['body', '正文'], ['timing', '耗时'],
   ...(props.flow?.websocket ? [['websocket', '消息']] : []),
+  ...(isSSE(props.flow) ? [['sse', '消息']] : []),
   ...(props.flow?.protocolData?.messages ? [['protocol', '数据消息']] : []),
 ])
 const message = computed(() => props.flow?.[side.value])
@@ -98,7 +103,7 @@ const timings = computed(() => {
       <div v-if="flow.breakpoint" class="breakpoint-bar"><strong>{{ flow.breakpoint === 'request' ? '请求已暂停' : '响应已暂停' }}</strong><button :disabled="busy || !running" @click="emit('release')">继续</button><button :disabled="busy || !running" @click="emit('editBreakpoint')">修改后放行</button><button class="danger-text" :disabled="busy || !running" @click="emit('drop')">终止</button></div>
       <div class="message-switch"><button :class="{ active: side === 'request' }" @click="side = 'request'">请求</button><button :class="{ active: side === 'response' }" @click="side = 'response'">响应<i v-if="flow.response" /></button></div>
       <div class="detail-tabs"><button v-for="[value, label] in tabs" :key="value" :class="{ active: tab === value }" @click="tab = value!">{{ label }}<span v-if="value === 'headers' && message">{{ message.headers.length }}</span><span v-if="value === 'websocket'">{{ flow.websocket?.messages.length || 0 }}</span></button></div>
-      <div class="detail-content" :class="{ 'body-detail': tab === 'body' }">
+      <div class="detail-content" :class="{ 'body-detail': tab === 'body', 'sse-detail': tab === 'sse' }">
         <div v-if="tab === 'overview'" class="overview"><div class="section-label">基本信息</div><div v-for="[label, value] in overview" :key="label" class="overview-row"><span>{{ label }}</span><code>{{ value }}</code></div><div v-if="flow.error" class="notice error-notice">{{ flow.error }}</div></div>
         <div v-if="tab === 'headers'" class="headers-view"><div class="section-title"><span>{{ side === 'response' ? '响应报文头' : '请求报文头' }}</span><button class="icon-button" title="复制报文头" :disabled="!message?.headers.length" @click="emit('copy', (message?.headers || []).map(([k, v]) => `${k}: ${v}`).join('\n'))"><Copy :size="13" /></button></div>
           <table v-if="message?.headers.length" class="headers-table" :aria-label="side === 'response' ? '响应报文头' : '请求报文头'"><colgroup><col class="header-name-column" /><col /></colgroup><thead><tr><th scope="col">名称</th><th scope="col">值</th></tr></thead><tbody><tr v-for="([key, value], i) in message.headers" :key="i" class="header-entry"><th scope="row"><code>{{ key }}</code></th><td><code>{{ value }}</code></td></tr></tbody></table><div v-else class="muted-note">{{ message ? '此报文没有报文头。' : '尚未收到响应。' }}</div>
@@ -113,6 +118,7 @@ const timings = computed(() => {
         <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>
         <WebSocketMessages v-if="tab === 'websocket' && flow.websocket" :flow="flow" @copy="emit('copy', $event)" />
         <ProtocolMessages v-if="tab === 'protocol'" :flow="flow" @copy="emit('copy', $event)" />
+        <SSEMessages v-if="tab === 'sse'" :flow="flow" :wrap="wrapBody" @copy="emit('copy', $event)" />
       </div>
     </template>
   </aside>

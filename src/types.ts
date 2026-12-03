@@ -36,6 +36,7 @@ export interface Flow {
   breakpoint?: 'request' | 'response' | null
   replayJobId?: string | null
   sourceId?: string | null
+  sse?: { closed: boolean; error?: string | null; buffered?: boolean } | null
   websocket?: {
     holding?: boolean
     pending?: number[]

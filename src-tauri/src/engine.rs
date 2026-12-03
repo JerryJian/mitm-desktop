@@ -377,8 +377,11 @@ impl Engine {
                 inner.stop = None;
                 inner.stdin = None;
                 for flow in &mut inner.flows {
-                    if !flow["breakpoint"].is_null() {
+                    if !flow["breakpoint"].is_null() || flow["sse"]["closed"] == false {
                         flow["breakpoint"] = Value::Null;
+                        if !flow["sse"].is_null() {
+                            flow["sse"]["closed"] = json!(true);
+                        }
                         let _ = app.emit("proxy:flow", flow.clone());
                     }
                 }
