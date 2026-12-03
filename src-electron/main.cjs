@@ -175,7 +175,7 @@ app.whenReady().then(async () => {
       { type: 'separator' }, { role: 'quit', label: '退出' },
     ] },
     { label: '编辑', submenu: [{ role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' }, { role: 'selectAll', label: '全选' }] },
-    { label: '代理', submenu: [
+    { label: '设置', submenu: [
       { label: '开始 / 停止抓包', accelerator: 'CmdOrCtrl+R', click: () => menuAction('toggle') },
       { label: '代理设置…', accelerator: 'CmdOrCtrl+,', click: () => menuAction('settings') },
     ] },

@@ -330,7 +330,7 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   const nativeTab = await page.evaluate(content => window.desktop.dataTask({ operation: 'readNative', content }), nativeContents)
   assert.deepEqual(nativeTab.flows.map(flow => flow.request.path), ['/from-har'])
 
-  await page.locator('.app-menu').getByRole('button', { name: '代理', exact: true }).click()
+  await page.locator('.app-menu').getByRole('button', { name: '设置', exact: true }).click()
   const settingsDialog = page.getByRole('dialog', { name: '代理设置', exact: true })
   const settingsBounds = await settingsDialog.boundingBox()
   const footerBounds = await settingsDialog.locator('.settings-footer').boundingBox()
