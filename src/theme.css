@@ -76,7 +76,7 @@ button:disabled { opacity: .46; }
 .desktop-chrome.platform-darwin .app-header { padding-left: 85px; padding-right: 14px; }
 .desktop-chrome.runtime-tauri .app-header { padding-right: 0; }
 .runtime-tauri .app-header, .runtime-tauri .app-header * { -webkit-app-region: no-drag; app-region: no-drag; }
-.window-controls { display: flex; align-self: stretch; margin-left: 12px; flex-shrink: 0; }
+  .window-controls { display: flex; align-self: stretch; margin-left: auto; flex-shrink: 0; }
 .window-controls button { width: 44px; color: #c4d1df; border-radius: 0; }
 .window-controls button:hover { color: white; background: #ffffff14; }
 .window-controls .window-close:hover { background: #bd3b48; }
