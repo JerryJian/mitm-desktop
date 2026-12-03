@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('desktop', {
   onJob: subscribe('proxy:job'),
   start: options => ipcRenderer.invoke('proxy:start', options),
   stop: () => ipcRenderer.invoke('proxy:stop'),
-  clear: () => ipcRenderer.invoke('proxy:clear'),
+  clear: ids => ipcRenderer.invoke('proxy:clear', ids),
   settings: () => ipcRenderer.invoke('app:settings'),
   engineOptions: executable => ipcRenderer.invoke('app:engine-options', executable),
   saveSettings: settings => ipcRenderer.invoke('app:save-settings', settings),

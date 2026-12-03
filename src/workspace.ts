@@ -1,4 +1,4 @@
-import { computed, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { desktop } from './desktop'
 import type { Flow, Header, Log, ProxyState, ReplayJob, ReplayRequest, Settings, ToolConfig } from './types'
 import { demoFlows } from './demo'
@@ -57,6 +57,65 @@ export function useWorkspace() {
   const newestFirst = ref(false)
   const sortByDuration = ref(false)
   const sessionName = ref('未命名会话')
+  interface SessionTab {
+    id: string; name: string; flows: Flow[]; demo: boolean; selected: string | null
+    starred: Set<string>; host: string | null; scope: string; query: string; filter: string
+    expression: string; expressionIds: Set<string> | null
+  }
+  function blankTab(name = '未命名会话'): SessionTab {
+    return { id: crypto.randomUUID(), name, flows: [], demo: false, selected: null,
+      starred: new Set(), host: null, scope: 'all', query: '', filter: 'all', expression: '', expressionIds: null }
+  }
+  const sessionTabs = shallowRef<SessionTab[]>([blankTab()])
+  const activeTabId = ref(sessionTabs.value[0]!.id)
+  let liveTabId = activeTabId.value
+  const flowOwners = new Map<string, string>()
+  watch(flows, value => {
+    const tab = sessionTabs.value.find(tab => tab.id === activeTabId.value)
+    if (tab) tab.flows = value
+  }, { flush: 'sync' })
+  watch(sessionName, name => {
+    const tab = sessionTabs.value.find(tab => tab.id === activeTabId.value)
+    if (tab) { tab.name = name; sessionTabs.value = [...sessionTabs.value] }
+  }, { flush: 'sync' })
+  function stashTab() {
+    const tab = sessionTabs.value.find(tab => tab.id === activeTabId.value)
+    if (tab) Object.assign(tab, { name: sessionName.value, flows: flows.value, demo: demo.value,
+      selected: selected.value, starred: starred.value, host: host.value, scope: scope.value, query: query.value,
+      filter: filter.value, expression: expression.value, expressionIds: expressionIds.value })
+  }
+  function switchTab(id: string) {
+    if (id === activeTabId.value) return
+    const tab = sessionTabs.value.find(tab => tab.id === id)
+    if (!tab) return
+    stashTab(); activeTabId.value = id
+    flows.value = tab.flows; sessionName.value = tab.name; demo.value = tab.demo
+    selected.value = tab.selected; starred.value = tab.starred; host.value = tab.host; scope.value = tab.scope
+    query.value = tab.query; filter.value = tab.filter; expression.value = tab.expression; expressionIds.value = tab.expressionIds
+    compareBase.value = undefined; compareRight.value = undefined
+  }
+  function closeTab(id: string) {
+    if (busy.value) return
+    if (id === liveTabId && (running.value || transitioning.value)) { notify('请先停止抓包，再关闭实时会话。'); return }
+    const index = sessionTabs.value.findIndex(tab => tab.id === id)
+    if (index < 0) return
+    if (sessionTabs.value.length === 1) sessionTabs.value = [...sessionTabs.value, blankTab()]
+    if (id === activeTabId.value) switchTab(sessionTabs.value[index + 1]?.id || sessionTabs.value[index - 1]!.id)
+    sessionTabs.value = sessionTabs.value.filter(tab => tab.id !== id)
+    for (const [flowId, owner] of flowOwners) if (owner === id) { flowOwners.delete(flowId); pending.delete(flowId) }
+    if (id === liveTabId) liveTabId = ''
+  }
+  async function openImported(name: string, records: Flow[]) {
+    if (!desktop) return
+    const imported = records.map(flow => ({ ...flow, id: crypto.randomUUID() }))
+    await desktop.importFlows(imported)
+    stashTab()
+    const tab = blankTab(name)
+    tab.flows = imported; tab.selected = imported[0]?.id || null
+    for (const flow of imported) flowOwners.set(flow.id, tab.id)
+    sessionTabs.value = [...sessionTabs.value, tab]
+    switchTab(tab.id); menu.value = false
+  }
   const searchRef = ref<HTMLInputElement>()
   const running = computed(() => state.value.status === 'running')
   const transitioning = computed(() => ['starting', 'stopping'].includes(state.value.status))
@@ -76,21 +135,31 @@ export function useWorkspace() {
   function resetFilters() { host.value = null; scope.value = 'all'; query.value = ''; filter.value = 'all'; expression.value = ''; expressionIds.value = null }
   function loadDemo() {
     if (running.value || transitioning.value) { notify('请先停止抓包，再浏览示例。'); return }
-    clearPending()
+    const existing = sessionTabs.value.find(tab => tab.demo)
+    if (existing) { switchTab(existing.id); return }
+    const tab = blankTab('Acme · 示例会话')
+    sessionTabs.value = [...sessionTabs.value, tab]; switchTab(tab.id)
     flows.value = demoFlows(); demo.value = true; selected.value = flows.value[0]?.id || null
+    tab.demo = true
     sessionName.value = 'Acme · 示例会话'; resetFilters(); starred.value.clear(); modal.value = null; menu.value = false
   }
   async function exitDemo() {
-    demo.value = false
-    if (desktop) { const snapshot = await desktop.snapshot(); flows.value = snapshot.flows; state.value = snapshot.state }
-    else flows.value = []
-    selected.value = null; sessionName.value = '未命名会话'; resetFilters(); starred.value.clear()
+    if (!sessionTabs.value.some(tab => tab.id === liveTabId)) {
+      const tab = blankTab(); liveTabId = tab.id; sessionTabs.value = [...sessionTabs.value, tab]
+    }
+    switchTab(liveTabId)
   }
   function toggle() { return run(async () => {
     if (!desktop) throw new Error('当前为浏览器预览。请使用 Electron 或 Tauri 桌面开发版进行真实抓包。')
     if (demo.value) await exitDemo()
     if (running.value) await desktop.stop()
-    else { await desktop.start(); sessionName.value = '实时抓包会话' }
+    else {
+      if (!sessionTabs.value.some(tab => tab.id === liveTabId)) {
+        const tab = blankTab('实时抓包会话'); liveTabId = tab.id; sessionTabs.value = [...sessionTabs.value, tab]
+      }
+      switchTab(liveTabId)
+      await desktop.start(); sessionName.value = '实时抓包会话'
+    }
   }) }
   function openModal(value: typeof modal.value) {
     draft.value = JSON.parse(JSON.stringify(settings.value)); settingsTab.value = 'capture'; modal.value = value; menu.value = false
@@ -143,6 +212,8 @@ export function useWorkspace() {
     }
   }
   function selectById(id: string) {
+    const owner = flowOwners.get(id)
+    if (owner) switchTab(owner)
     resetFilters(); selected.value = id; showInspector.value = true; modal.value = null
   }
   function changeMode(key: 'captureProxy' | 'captureLocal') { return run(async () => {
@@ -188,17 +259,13 @@ export function useWorkspace() {
     return sortByDuration.value ? filtered.sort((a, b) => duration(b) - duration(a)) : newestFirst.value ? filtered.reverse() : filtered
   })
   const selectedFlow = computed(() => typeFlows.value.find(flow => flow.id === selected.value))
-  const resetKey = computed(() => JSON.stringify([selectedTypes.value, host.value, scope.value, query.value, filter.value, newestFirst.value, sortByDuration.value]))
+  const resetKey = computed(() => JSON.stringify([activeTabId.value, selectedTypes.value, host.value, scope.value, query.value, filter.value, newestFirst.value, sortByDuration.value]))
   function fileAction(action: 'open' | 'save' | 'export') { return run(async () => {
     menu.value = false; exportMenu.value = false
     if (!desktop) throw new Error('请在桌面应用中打开、保存或导出会话。')
     if (action === 'open') {
       const result = await desktop.openSession()
-      if (result) {
-        clearPending()
-        demo.value = false; flows.value = result.flows; selected.value = result.flows[0]?.id || null
-        sessionName.value = result.name; resetFilters(); starred.value.clear()
-      }
+      if (result) await openImported(result.name, result.flows)
     } else {
       if (demo.value) throw new Error('示例数据仅供浏览，请退出示例后保存真实会话。')
       const ids = visible.value.map(flow => flow.id)
@@ -207,14 +274,11 @@ export function useWorkspace() {
     }
   }) }
   function openHar() { return run(async () => {
-    if (!desktop || running.value || transitioning.value) throw new Error('请先停止抓包，再导入 HAR。')
+    if (!desktop) throw new Error('请在桌面应用中导入 HAR。')
     const file = await desktop.readDataFile()
     if (!file) return
     const imported = importHar(JSON.parse(decodeBase64(file.content)))
-    await desktop.importFlows(imported)
-    clearPending(); flows.value = imported; demo.value = false; resetFilters()
-    sessionName.value = file.name; selected.value = imported[0]?.id || null
-    starred.value.clear(); menu.value = false
+    await openImported(file.name, imported)
   }) }
   function nativeFile(write = false) { return run(async () => {
     if (!desktop) throw new Error('需要桌面应用。')
@@ -222,21 +286,24 @@ export function useWorkspace() {
       const result = await desktop.dataTask({ operation: 'writeNative', flows: visible.value })
       await desktop.saveDataFile('capture.mitm', result.content!)
     } else {
-      if (running.value || transitioning.value) throw new Error('请先停止抓包。')
       const file = await desktop.readDataFile()
       if (!file) return
       const result = await desktop.dataTask({ operation: 'readNative', content: file.content })
-      await desktop.importFlows(result.flows!)
-      clearPending(); flows.value = result.flows!; demo.value = false; resetFilters()
-      sessionName.value = file.name; selected.value = flows.value[0]?.id || null
-      starred.value.clear()
+      await openImported(file.name, result.flows!)
     }
   }) }
   function clear() { return run(async () => {
-    if (flows.value.some(flow => flow.breakpoint) && running.value) throw new Error('请先放行或终止暂停中的请求，再清空列表。')
-    if (!demo.value) await desktop?.clear()
-    clearPending()
-    flows.value = []; selected.value = null; starred.value.clear(); compareBase.value = undefined; resetFilters(); notify('会话已清空')
+    const tabId = activeTabId.value
+    const records = flows.value
+    const tab = sessionTabs.value.find(tab => tab.id === tabId)!
+    if (records.some(flow => flow.breakpoint) && running.value) throw new Error('请先放行或终止暂停中的请求，再清空列表。')
+    if (!demo.value) await desktop?.clear(records.map(flow => flow.id))
+    for (const [id, owner] of flowOwners) if (owner === tabId) pending.delete(id)
+    Object.assign(tab, { flows: [], selected: null, starred: new Set(), host: null, scope: 'all', query: '', filter: 'all', expression: '', expressionIds: null })
+    if (activeTabId.value === tabId) {
+      flows.value = []; selected.value = null; starred.value = tab.starred; compareBase.value = undefined; resetFilters()
+    }
+    notify('会话已清空')
   }) }
   async function copy(text: string, label = '已复制到剪贴板') {
     try {
@@ -253,9 +320,15 @@ export function useWorkspace() {
   let flushTimer: ReturnType<typeof setTimeout> | undefined
   function clearPending() { pending.clear(); clearTimeout(flushTimer); flushTimer = undefined }
   const flush = () => {
-    const merged = new Map(flows.value.map(flow => [flow.id, flow]))
-    for (const [id, flow] of pending) merged.set(id, flow)
-    pending.clear(); flows.value = [...merged.values()]; flushTimer = undefined
+    for (const tab of sessionTabs.value) {
+      const updates = [...pending.values()].filter(flow => flowOwners.get(flow.id) === tab.id)
+      if (!updates.length) continue
+      const merged = new Map(tab.flows.map(flow => [flow.id, flow]))
+      for (const flow of updates) merged.set(flow.id, flow)
+      tab.flows = [...merged.values()]
+      if (tab.id === activeTabId.value) flows.value = tab.flows
+    }
+    pending.clear(); flushTimer = undefined
   }
   const keydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') { modal.value = null; menu.value = false; exportMenu.value = false }
@@ -272,7 +345,9 @@ export function useWorkspace() {
     document.addEventListener('keydown', keydown)
     if (!desktop) { loadDemo(); return }
     unlisten.push(desktop.onFlow(flow => {
-      if (demo.value) return
+      const owner = flowOwners.get(flow.id) || (flow.sourceId ? flowOwners.get(flow.sourceId) : undefined) || liveTabId
+      if (!owner) return
+      flowOwners.set(flow.id, owner)
       pending.set(flow.id, flow)
       flushTimer ??= setTimeout(flush, 40)
     }), desktop.onState(next => { state.value = next; if (next.error) notify(next.error) }),
@@ -290,6 +365,7 @@ export function useWorkspace() {
       const merged = new Map(snapshot.flows.map(flow => [flow.id, flow]))
       for (const [id, flow] of pending) merged.set(id, flow)
       flows.value = [...merged.values()]; state.value = snapshot.state; logs.value = snapshot.logs
+      for (const flow of flows.value) flowOwners.set(flow.id, liveTabId)
       settings.value = saved; draft.value = JSON.parse(JSON.stringify(saved))
       tools.value = savedTools; jobs.value = snapshot.jobs || []
     } catch (error) { notify(String(error)) }
@@ -304,5 +380,6 @@ export function useWorkspace() {
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
     fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
     compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount }
+    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount,
+    sessionTabs, activeTabId, switchTab, closeTab }
 }

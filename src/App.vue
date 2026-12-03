@@ -27,7 +27,8 @@ const { flows, state, settings, draft, logs, demo, selected, host, scope, query,
   exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
   fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
   compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount } = useWorkspace()
+  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount,
+  sessionTabs, activeTabId, switchTab, closeTab } = useWorkspace()
 const splitRef = ref<HTMLDivElement>()
 const viewMenu = ref(false)
 const advancedSearch = ref(false)
@@ -69,14 +70,14 @@ function headerPointer(event: PointerEvent) {
     <header class="app-header" @pointerdown="headerPointer" @dblclick="isTauri && !($event.target as HTMLElement).closest('button') && desktop?.toggleMaximize?.()">
       <div class="brand"><div class="brand-mark"><Activity :size="22" /></div><span>mitm<span class="brand-light">desktop</span></span></div>
       <nav class="app-menu"><div class="menu-wrap"><button @click="menu = !menu">文件 <ChevronDown :size="11" /></button>
-        <template v-if="menu"><div class="menu-backdrop" @click="menu = false" /><div class="dropdown"><button @click="fileAction('open')"><FolderOpen :size="15" /> 打开会话 <kbd>Ctrl O</kbd></button><button @click="fileAction('save')"><HardDrive :size="15" /> 保存会话 <kbd>Ctrl S</kbd></button><button @click="fileAction('export')"><ArrowDownToLine :size="15" /> 导出 HAR</button><hr /><button :disabled="running || transitioning || busy || !desktop" @click="menu = false; nativeFile()"><FolderOpen :size="15" /> 打开原生流文件 (.mitm)</button><button :disabled="demo || busy || !visible.length || !desktop" @click="menu = false; nativeFile(true)"><ArrowDownToLine :size="15" /> 导出原生流文件 (.mitm)</button><hr /><button @click="loadDemo"><Layers3 :size="15" /> 浏览示例会话</button></div></template>
+        <template v-if="menu"><div class="menu-backdrop" @click="menu = false" /><div class="dropdown"><button @click="fileAction('open')"><FolderOpen :size="15" /> 打开会话 <kbd>Ctrl O</kbd></button><button @click="fileAction('save')"><HardDrive :size="15" /> 保存会话 <kbd>Ctrl S</kbd></button><button @click="fileAction('export')"><ArrowDownToLine :size="15" /> 导出 HAR</button><hr /><button :disabled="busy || !desktop" @click="menu = false; nativeFile()"><FolderOpen :size="15" /> 打开原生流文件 (.mitm)</button><button :disabled="demo || busy || !visible.length || !desktop" @click="menu = false; nativeFile(true)"><ArrowDownToLine :size="15" /> 导出原生流文件 (.mitm)</button><hr /><button @click="loadDemo"><Layers3 :size="15" /> 浏览示例会话</button></div></template>
       </div><button @click="openModal('settings')">代理</button><button @click="openModal('certificate')">证书</button><button @click="openModal('tools')">调试规则</button><button @click="openModal('jobs')">重放任务<span v-if="jobs.some(job => job.status === 'running')" class="tiny-dot live" /></button><button @click="openModal('connect')">帮助</button></nav>
       <div v-if="isTauri" class="window-controls"><button title="最小化" @click="desktop?.minimize?.()"><Minus :size="15" /></button><button title="最大化或还原" @click="desktop?.toggleMaximize?.()"><Square :size="13" /></button><button class="window-close" title="关闭窗口" @click="desktop?.close?.()"><X :size="17" /></button></div>
     </header>
     <div class="toolbar"><div class="toolbar-left">
       <button class="capture-button" :class="{ recording: running }" :disabled="busy || transitioning" @click="toggle"><Square v-if="running" :size="12" fill="currentColor" /><Circle v-else :size="13" fill="currentColor" />{{ captureLabel }}<kbd>⌃ R</kbd></button><span class="separator" />
       <button class="tool-button" title="清空当前会话" :disabled="!flows.length || busy" @click="clear"><Trash2 :size="16" />清空</button>
-      <button class="tool-button" :disabled="running || transitioning || busy || !desktop" @click="openHar">导入 HAR</button>
+      <button class="tool-button" :disabled="busy || !desktop" @click="openHar">导入 HAR</button>
       <button class="tool-button" :disabled="!running || busy || demo" @click="openModal('curl')">导入 cURL</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('save')"><Folder :size="16" />保存会话</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('export')"><ArrowDownToLine :size="16" />导出</button>
@@ -118,7 +119,7 @@ function headerPointer(event: PointerEvent) {
       </aside>
       <div class="sidebar-resizer" role="separator" aria-label="调整左侧边栏宽度" aria-orientation="vertical" :aria-valuenow="sidebarWidth" :aria-valuemin="200" :aria-valuemax="600" tabindex="0" title="拖动调整侧栏宽度，双击恢复默认" @dblclick="sidebarWidth = 230" @keydown="sidebarKey" @pointerdown="sidebarDrag" />
       <main class="main-workspace">
-        <div class="session-bar"><div class="session-tab"><span class="tiny-dot" /><span>{{ sessionName }}</span><span v-if="demo" class="demo-tag">示例</span></div><button class="icon-button" title="打开已有会话" @click="fileAction('open')"><Plus :size="16" /></button><div v-if="demo" class="session-bar-right"><button class="text-button" @click="run(exitDemo)">退出示例 <X :size="12" /></button></div></div>
+        <div class="session-bar"><div class="session-tab-list" role="tablist" aria-label="会话标签页"><div v-for="session in sessionTabs" :key="session.id" class="session-tab" :class="{ active: activeTabId === session.id }"><button role="tab" :aria-selected="activeTabId === session.id" :title="session.name" @click="switchTab(session.id)"><span class="tiny-dot" /><span>{{ session.name }}</span></button><button class="icon-button session-close" :title="`关闭会话 ${session.name}`" :aria-label="`关闭会话 ${session.name}`" @click="closeTab(session.id)"><X :size="12" /></button></div></div><button class="icon-button" title="打开已有会话" @click="fileAction('open')"><Plus :size="16" /></button><div v-if="demo" class="session-bar-right"><button class="text-button" @click="run(exitDemo)">退出示例 <X :size="12" /></button></div></div>
         <div v-if="demo" class="demo-banner"><span><Layers3 :size="13" />示例会话 · 当前显示模拟流量，可自由探索界面。</span><button @click="run(exitDemo)">连接真实流量 <ArrowUpRight :size="12" /></button></div>
         <div v-if="settings.upstreamEnabled" class="upstream-route"><ArrowUpRight :size="14" /><span>二级代理：</span><code>{{ settings.upstreamUrl }}</code><button class="text-button" @click="openModal('settings')">设置</button></div>
         <div ref="splitRef" class="workspace-content" :style="{ gridTemplateColumns: showInspector ? `minmax(0, ${requestRatio}fr) 5px minmax(0, ${1 - requestRatio}fr)` : 'minmax(0, 1fr)' }">

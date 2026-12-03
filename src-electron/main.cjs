@@ -104,9 +104,11 @@ app.whenReady().then(async () => {
   handle('window:close', () => window.close())
   handle('proxy:start', () => engine.start(settings))
   handle('proxy:stop', () => engine.stop())
-  handle('proxy:clear', () => {
-    if ([...engine.flows.values()].some(flow => flow.breakpoint)) throw new Error('请先处理暂停中的请求，再清空列表。')
-    engine.clear()
+  handle('proxy:clear', ids => {
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string'))) throw new Error('无效的会话请求列表。')
+    if ([...engine.flows.values()].some(flow => flow.breakpoint && (!ids || ids.includes(flow.id)))) throw new Error('请先处理暂停中的请求，再清空列表。')
+    if (ids) ids.forEach(id => engine.flows.delete(id))
+    else engine.clear()
   })
   handle('app:settings', () => settings)
   handle('app:engine-options', executable => {
@@ -138,21 +140,16 @@ app.whenReady().then(async () => {
   }))
   handle('session:har', ids => saveAs('har', toHar(selectedFlows(ids))))
   handle('session:open', async () => {
-    if (engine.child || engine.replayEngine) throw new Error('请先停止代理或等待独立重发完成，再打开已有会话。')
     const result = await dialog.showOpenDialog(window, {
       properties: ['openFile'], filters: [{ name: 'MITM Desktop Session', extensions: ['mitm-session'] }],
     })
     if (result.canceled) return null
     const flows = validateSession(JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')))
-    engine.clear()
-    flows.forEach(flow => engine.accept(flow))
     return { flows, name: path.basename(result.filePaths[0]) }
   })
   handle('session:import', values => {
-    if (engine.child || engine.replayEngine) throw new Error('请先停止抓包或等待独立重发完成，再导入会话。')
     const flows = validateSession({ format: 'mitm-desktop-session', version: 1, flows: values })
-    engine.clear()
-    flows.forEach(flow => engine.accept(flow))
+    flows.forEach(flow => engine.flows.set(flow.id, flow))
   })
   handle('app:certificates', async () => {
     const error = await shell.openPath(confdir)

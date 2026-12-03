@@ -20,7 +20,7 @@ export interface DesktopAPI {
   onJob(callback: (job: ReplayJob) => void): () => void
   start(): Promise<ProxyState>
   stop(): Promise<ProxyState>
-  clear(): Promise<void>
+  clear(ids?: string[]): Promise<void>
   settings(): Promise<Settings>
   engineOptions(executable?: string): Promise<EngineOptions>
   saveSettings(settings: Settings): Promise<Settings>
