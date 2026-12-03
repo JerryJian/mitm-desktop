@@ -47,12 +47,11 @@ function submit() {
     <h3>{{ title }}</h3>
     <div v-if="mode !== 'response'" class="editor-request-line"><label class="field-label">方法<input v-model="method" aria-label="请求方法" /></label><label class="field-label">请求地址<input v-model="url" aria-label="请求地址" /></label></div>
     <label v-else class="field-label">响应状态码<input v-model.number="status" type="number" min="100" max="599" /></label>
-    <div class="field-label">报文头<CodeViewer v-model:text="headers" :readonly="false" label="编辑报文头" min-height="100px" max-height="160px" /><small>每行“名称: 值”，允许重复名称。Content-Length 自动计算；重发时 Host 根据 URL 更新。</small></div>
+    <div class="field-label">报文头<CodeViewer v-model:text="headers" :readonly="false" label="编辑报文头" min-height="60px" max-height="min(130px, 16vh)" /><small>每行“名称: 值”，允许重复名称。Content-Length 自动计算；重发时 Host 根据 URL 更新。</small></div>
     <label class="field-label">正文编码<select :value="encoding" aria-label="正文编码" @change="changeEncoding"><option value="text">UTF-8 文本</option><option value="base64">Base64（二进制）</option></select></label>
-    <CodeViewer v-model:text="body" :language="language" :readonly="false" label="编辑正文" min-height="180px" max-height="300px" />
+    <CodeViewer v-model:text="body" class="request-body-editor" :language="language" :readonly="false" :wrap="true" label="编辑正文" min-height="0" max-height="none" />
     <div v-if="error" class="notice error-notice">{{ error }}</div>
     <p class="debug-note">{{ mode === 'replay' ? '发送后创建独立请求，保留原请求。重发使用当前引擎的代理、TLS 和映射规则，不触发桌面断点。' : '修改后作用于当前等待中的连接。二进制正文请使用 Base64 编码。' }}</p>
-    <p v-if="mode === 'replay' && needsEngineStart" class="notice">当前未抓包，将使用独立引擎发送，完成后自动退出；不会开启代理监听、本机抓包或系统代理。</p>
     <div class="modal-actions"><button class="secondary" @click="emit('close')">取消</button><button class="primary" :disabled="busy" @click="submit">{{ mode === 'replay' ? '发送请求' : '保存并放行' }}</button></div>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Activity, ArrowDown, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle,
   ChevronsDownUp, ChevronsUpDown, Copy, Folder, FolderOpen, Globe2, HardDrive, Layers3, List, Minus, Network,
   PanelLeftClose, Play, Plus, Search, Settings2, ShieldCheck, Square, Star, Terminal, Trash2, X, Zap } from '@lucide/vue'
@@ -32,6 +32,8 @@ const { flows, state, settings, draft, logs, demo, selected, host, scope, query,
 const splitRef = ref<HTMLDivElement>()
 const viewMenu = ref(false)
 const advancedSearch = ref(false)
+const curlEditing = ref(false)
+watch(modal, () => { curlEditing.value = false })
 const isTauri = desktop?.runtime === 'tauri'
 const appClass = computed(() => desktop ? `desktop-chrome platform-${desktop.platform} runtime-${desktop.runtime}` : '')
 const captureDescription = computed(() => [settings.value.captureLocal ? '本地应用程序（无需代理）' : '',
@@ -78,7 +80,7 @@ function headerPointer(event: PointerEvent) {
       <button class="capture-button" :class="{ recording: running }" :disabled="busy || transitioning" @click="toggle"><Square v-if="running" :size="12" fill="currentColor" /><Circle v-else :size="13" fill="currentColor" />{{ captureLabel }}<kbd>⌃ R</kbd></button><span class="separator" />
       <button class="tool-button" title="清空当前会话" :disabled="!flows.length || busy" @click="clear"><Trash2 :size="16" />清空</button>
       <button class="tool-button" :disabled="busy || !desktop" @click="openHar">导入 HAR</button>
-      <button class="tool-button" :disabled="!running || busy || demo" @click="openModal('curl')">导入 cURL</button>
+      <button class="tool-button" :disabled="!desktop || busy || transitioning || demo" @click="openModal('curl')">导入 cURL</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('save')"><Folder :size="16" />保存会话</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('export')"><ArrowDownToLine :size="16" />导出</button>
     </div><div class="toolbar-right"><div class="capture-modes"><ModeSwitch label="代理" :checked="settings.captureProxy" :disabled="busy || running || transitioning" @change="changeMode('captureProxy')" /><ModeSwitch label="本地应用程序" :checked="settings.captureLocal" :disabled="busy || running || transitioning" @change="changeMode('captureLocal')" /></div><button class="proxy-pill" @click="openModal('settings')"><span class="tiny-dot" :class="running ? 'live' : 'idle'" /><span>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</span><ChevronDown :size="12" /></button></div></div>
@@ -145,10 +147,10 @@ function headerPointer(event: PointerEvent) {
     </div>
     <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
     <div v-if="toast" class="toast" role="status"><Check :size="16" /><span>{{ toast }}</span><button title="关闭提示" @click="toast = ''"><X :size="14" /></button></div>
-    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal), 'proxy-settings-modal': modal === 'settings' }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-heading"><div class="modal-title-group"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比', curl: '导入 cURL' })[modal] }}</h2></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div>
+    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal) || (modal === 'curl' && curlEditing), 'proxy-settings-modal': modal === 'settings' }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-heading"><div class="modal-title-group"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比', curl: curlEditing ? '请求编辑' : '导入 cURL' })[modal] }}</h2></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div>
       <ToolsManager v-if="modal === 'tools'" :config="tools" :busy="busy" :running="running" @save="saveToolConfig" @close="modal = null" />
-      <CurlImport v-else-if="modal === 'curl'" :busy="busy" @close="modal = null" @submit="request => run(async () => { await desktop?.control({ action: 'replay', requests: [request] }); modal = null })" />
+      <CurlImport v-else-if="modal === 'curl'" :busy="busy" :needs-engine-start="!running" @editing="curlEditing = $event" @close="modal = null" @submit="request => run(async () => { if (!desktop || demo || transitioning) throw new Error('当前无法发送，请等待引擎就绪或退出示例。'); await desktop.replay({ action: 'replay', requests: [request] }); modal = null })" />
       <RequestEditor v-else-if="modal === 'editor' && editingFlow" :flow="editingFlow" :mode="editorMode" :busy="busy" :needs-engine-start="!running" @submit="submitEdit" @close="modal = null" />
       <ReplayManager v-else-if="modal === 'jobs'" :flows="visible" :jobs="jobs" :busy="busy" :running="running && !demo" @start="replayVisible" @cancel="cancelReplay" @select="selectById" />
       <template v-else-if="modal === 'compare' && compareBase && compareRight"><FlowCompare :left="compareBase" :right="compareRight" /><div class="modal-actions"><button class="secondary" @click="compareBase = undefined; modal = null">清除对比基准</button><button class="primary" @click="modal = null">关闭</button></div></template>
