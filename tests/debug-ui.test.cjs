@@ -123,11 +123,22 @@ test('Vue debug UI edits/replays, compares, saves rules and resumes a breakpoint
   await page.getByText(`正文已保存：${bodyFile}`, { exact: true }).waitFor()
   assert.match(await readFile(bodyFile, 'utf8'), /curl-ui/)
 
+  await page.getByRole('button', { name: '高级过滤', exact: true }).click()
   await page.getByLabel('mitmproxy 过滤表达式').fill('~m POST & ~u curl-ui')
   await page.getByRole('button', { name: '应用快照', exact: true }).click()
   await page.waitForFunction(() => document.querySelectorAll('.flow-table tbody tr:not(.virtual-spacer)').length === 1)
   await page.getByTitle('清除所有过滤', { exact: true }).click()
   await page.evaluate(() => window.desktop.stop())
+  await page.getByRole('button', { name: '编辑重发', exact: true }).click()
+  await page.getByLabel('请求地址', { exact: true }).fill(base + '/restart-ui')
+  await page.getByRole('button', { name: '启动引擎并发送', exact: true }).click()
+  await page.locator('.flow-table tbody tr').filter({ hasText: '/restart-ui' }).waitFor()
+  assert.ok(records.some(record => record.path === '/restart-ui'))
+  await page.evaluate(() => window.desktop.stop())
+  await page.locator('.app-menu').getByRole('button', { name: '文件', exact: true }).click()
+  await page.getByRole('button', { name: '打开原生流文件 (.mitm)', exact: true }).waitFor()
+  await page.getByRole('button', { name: '导出原生流文件 (.mitm)', exact: true }).waitFor()
+  await page.locator('.menu-backdrop').click({ position: { x: 700, y: 500 } })
 
   const harFile = path.join(profile, 'import.har')
   const jwt = `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from('{"name":"张三","exp":1800000000}').toString('base64url')}.c2ln`

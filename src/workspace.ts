@@ -102,6 +102,9 @@ export function useWorkspace() {
     return run(async () => {
       if (!desktop || !editingFlow.value) throw new Error('请在桌面应用中操作。')
       if (editorMode.value === 'replay') {
+        if (demo.value) throw new Error('示例会话不能发送真实请求。')
+        if (transitioning.value) throw new Error('引擎正在切换状态，请稍后发送。')
+        if (!running.value) await desktop.start()
         await desktop.control({ action: 'replay', requests: [edit as ReplayRequest] })
         notify('已提交重放任务，结果作为独立请求显示。')
       } else {

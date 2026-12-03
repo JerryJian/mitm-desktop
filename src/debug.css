@@ -32,6 +32,16 @@
 .content-preview.wrap-body .headers-table { table-layout: fixed; width: 100%; }
 .code-viewer .cm-search input { width: auto; min-width: 0; }
 .code-viewer .cm-search button { display: inline-block; }
+.detail-content.body-detail { overflow: hidden; }
+.body-code.single-code-view { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.body-code.single-code-view .content-preview,
+.body-code.single-code-view .code-viewer-wrapper,
+.body-code.single-code-view .code-viewer { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; }
+.body-code.single-code-view .cm-editor { flex: 1 1 0; min-height: 0; max-height: none; }
+.body-code.single-code-view .cm-scroller { min-height: 0; }
+.body-code.single-code-view .content-preview:has(> pre) { display: block; overflow: auto; }
+.body-code:not(.single-code-view) .cm-editor { max-height: none; }
+.body-detail > .notice { flex-shrink: 0; }
 .inspector-url { max-height: none; overflow: visible; flex-shrink: 0; }
 .request-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .request-summary .request-meta { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
