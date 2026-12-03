@@ -20,13 +20,14 @@ import ReplayManager from './components/ReplayManager.vue'
 import FlowCompare from './components/FlowCompare.vue'
 import CurlImport from './components/CurlImport.vue'
 import CaptureConnections from './components/CaptureConnections.vue'
+import RequestTypeFilter from './components/RequestTypeFilter.vue'
 const { flows, state, settings, draft, logs, demo, selected, host, scope, query, filter, view, starred, collapsed,
   modal, settingsTab, toast, busy, menu, exportMenu, showLogs, showInspector, requestRatio, sidebarWidth, newestFirst,
   sortByDuration, sessionName, searchRef, running, transitioning, captureLabel, run, resetFilters, loadDemo,
   exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
   fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
   compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile } = useWorkspace()
+  cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount } = useWorkspace()
 const splitRef = ref<HTMLDivElement>()
 const viewMenu = ref(false)
 const advancedSearch = ref(false)
@@ -83,9 +84,9 @@ function headerPointer(event: PointerEvent) {
     </div><div class="toolbar-right"><div class="capture-modes"><ModeSwitch label="代理" :checked="settings.captureProxy" :disabled="busy || running || transitioning" @change="changeMode('captureProxy')" /><ModeSwitch label="本地应用程序" :checked="settings.captureLocal" :disabled="busy || running || transitioning" @change="changeMode('captureLocal')" /></div><button class="proxy-pill" @click="openModal('settings')"><span class="tiny-dot" :class="running ? 'live' : 'idle'" /><span>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</span><ChevronDown :size="12" /></button><button class="tool-button certificate-button" @click="openModal('certificate')"><ShieldCheck :size="16" />HTTPS 设置 <ArrowUpRight :size="12" /></button></div></div>
     <div class="workspace">
       <aside class="sidebar" :style="{ width: `clamp(200px, ${sidebarWidth}px, min(600px, 40vw))` }">
-        <div class="workspace-label">工作区</div>
-        <button class="sidebar-item" :class="{ active: scope === 'all' && !host }" @click="host = null; scope = 'all'; query = ''"><Layers3 :size="17" /><span>全部请求</span><b>{{ flows.length }}</b></button>
-        <button class="sidebar-item" :class="{ active: scope === 'starred' }" @click="host = null; scope = 'starred'; query = ''"><Star :size="17" /><span>收藏的请求</span><b v-if="starred.size">{{ starred.size }}</b></button>
+        <div class="workspace-label workspace-type-heading"><span>工作区</span><RequestTypeFilter v-model="selectedTypes" :flows="flows" /></div>
+        <button class="sidebar-item" :class="{ active: scope === 'all' && !host }" @click="host = null; scope = 'all'; query = ''"><Layers3 :size="17" /><span>全部请求</span><b>{{ typeFlows.length }}</b></button>
+        <button class="sidebar-item" :class="{ active: scope === 'starred' }" @click="host = null; scope = 'starred'; query = ''"><Star :size="17" /><span>收藏的请求</span><b v-if="starredCount">{{ starredCount }}</b></button>
         <button class="sidebar-item" :class="{ active: scope === 'errors' }" @click="host = null; scope = 'errors'; query = ''"><Zap :size="17" /><span>错误与异常</span><b v-if="errors" class="error-count">{{ errors }}</b></button>
         <div class="sidebar-divider" /><div class="host-heading">
           <div class="sidebar-view-picker" @keydown.esc="viewMenu = false">
@@ -101,7 +102,7 @@ function headerPointer(event: PointerEvent) {
               </div>
             </template>
           </div>
-          <span class="host-view-count">{{ view === 'structure' ? hosts.length : flows.length }}</span>
+          <span class="host-view-count">{{ view === 'structure' ? hosts.length : typeFlows.length }}</span>
           <div class="host-actions">
             <template v-if="view === 'structure'">
               <button class="icon-button" title="全部展开" aria-label="全部展开域名" :disabled="!hosts.length" @click="collapsed = new Set()"><ChevronsUpDown :size="15" /></button>
@@ -123,7 +124,7 @@ function headerPointer(event: PointerEvent) {
         <div v-if="settings.upstreamEnabled" class="upstream-route"><ArrowUpRight :size="14" /><span>二级代理：</span><code>{{ settings.upstreamUrl }}</code><button class="text-button" @click="openModal('settings')">设置</button></div>
         <div ref="splitRef" class="workspace-content" :style="{ gridTemplateColumns: showInspector ? `minmax(0, ${requestRatio}fr) 5px minmax(0, ${1 - requestRatio}fr)` : 'minmax(0, 1fr)' }">
           <section class="traffic-panel">
-            <div class="traffic-heading"><div><h1>请求列表</h1><div class="breadcrumb">{{ host || (scope === 'starred' ? '收藏的请求' : scope === 'errors' ? '错误与异常' : '全部请求') }}</div><span class="activity-label" :class="{ 'is-live': running }"><span class="tiny-dot" />{{ demo ? '示例' : running ? '捕获中' : '已停止' }}</span></div><button class="icon-button" title="显示代理日志" @click="showLogs = !showLogs"><Terminal :size="16" /></button></div>
+            <div class="traffic-heading"><div><h1>请求列表</h1><div class="breadcrumb">{{ host || (scope === 'starred' ? '收藏的请求' : scope === 'errors' ? '错误与异常' : '全部请求') }}</div><span class="activity-label" :class="{ 'is-live': running }"><span class="tiny-dot" />{{ demo ? '示例' : running ? '捕获中' : '已停止' }}</span></div></div>
             <div class="search-controls">
             <div class="search-row"><div class="search-input"><Search :size="15" /><input ref="searchRef" v-model="query" placeholder="搜索 URL、方法或状态码…" /><button v-if="query" title="清空搜索" @click="query = ''"><X :size="13" /></button><kbd v-else>Ctrl K</kbd><button :aria-expanded="advancedSearch" :class="{ 'advanced-active': expression }" @click="advancedSearch = !advancedSearch">高级过滤{{ expression ? ' · 已填写' : '' }}</button></div></div>
             <div v-if="advancedSearch" class="search-row"><div class="search-input"><input v-model="expression" aria-label="mitmproxy 过滤表达式" placeholder="表达式：~m POST &amp; ~c 200" @keydown.enter="applyExpression" /><button :disabled="busy" @click="applyExpression">应用快照</button><button title="清除所有过滤" @click="resetFilters">清除</button></div><p class="debug-note">关键词搜索实时筛选 URL、方法和状态码；高级表达式还可匹配正文、报文头等，点击应用后筛选当前会话快照。</p></div>
@@ -135,7 +136,7 @@ function headerPointer(event: PointerEvent) {
               <div v-else-if="!visible.length" class="no-results"><h3>没有匹配的请求</h3><p>尝试其他关键词或清除过滤条件。</p><button class="text-button" @click="resetFilters">清除过滤条件</button></div>
               <RequestTable v-else :flows="visible" :selected="selected" :starred="starred" :newest-first="newestFirst" :sort-by-duration="sortByDuration" :reset-key="resetKey" @select="selectFlow" @sort="sortByDuration = !sortByDuration" />
             </div>
-            <div class="list-footer"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '示例数据' : running ? '正在监听新请求' : '代理已停止' }}</span><span>{{ host || `${hosts.length} 个域名` }}<span class="footer-divider">/</span>全部保留 · {{ flows.length }} 条</span></div>
+            <div class="list-footer"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '示例数据' : running ? '正在监听新请求' : '代理已停止' }}</span><span>{{ host || `${hosts.length} 个域名` }}<span class="footer-divider">/</span>当前类型 · {{ typeFlows.length }} 条</span></div>
           </section>
           <template v-if="showInspector"><div class="resize-handle" role="separator" aria-label="请求列表与详情分隔线" aria-orientation="vertical" :aria-valuenow="Math.round(requestRatio * 100)" :aria-valuemin="15" :aria-valuemax="85" tabindex="0" title="拖动调整列表与详情比例；双击恢复 1:1" @dblclick="requestRatio = .5" @keydown="splitKey" @pointerdown="splitDrag" /><Inspector :flow="selectedFlow" :starred="selected ? starred.has(selected) : false" :running="running && !demo" :demo="demo" :transitioning="transitioning" :busy="busy" :has-compare-base="!!compareBase" @copy="copy" @star="selected && toggleSet(starred, selected)" @close="showInspector = false" @edit="editSelected()" @compare="compareSelected" @release="resolveBreakpoint()" @drop="resolveBreakpoint(true)" @edit-breakpoint="editSelected(true)" /></template>
         </div>

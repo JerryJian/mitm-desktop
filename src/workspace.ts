@@ -8,6 +8,8 @@ import { storedNumber } from './composables'
 import { emptyTools, requestForReplay } from './debug'
 import { decodeBase64 } from './debug'
 import { importHar } from './har-import'
+import { requestType } from './request-types'
+import type { RequestType } from './request-types'
 
 export function useWorkspace() {
   const flows = shallowRef<Flow[]>([])
@@ -27,11 +29,12 @@ export function useWorkspace() {
   function applyExpression() { return run(async () => {
     if (!expression.value.trim()) { expressionIds.value = null; return }
     if (!desktop) throw new Error('表达式过滤需要本地 mitmproxy 引擎。')
-    const result = await desktop.dataTask({ operation: 'filter', expression: expression.value, flows: flows.value })
+    const result = await desktop.dataTask({ operation: 'filter', expression: expression.value, flows: typeFlows.value })
     expressionIds.value = new Set(result.ids)
     notify('已筛选当前会话快照；新流量到达后可再次点击应用。')
   }) }
   const filter = ref('all')
+  const selectedTypes = ref<RequestType[]>(['http'])
   const view = ref('structure')
   const starred = ref(new Set<string>())
   const collapsed = ref(new Set<string>())
@@ -152,19 +155,21 @@ export function useWorkspace() {
     settings.value = await desktop.saveSettings(JSON.parse(JSON.stringify(draft.value)))
     modal.value = null; notify('代理设置已保存')
   }) }
+  const typeFlows = computed(() => flows.value.filter(flow => selectedTypes.value.includes(requestType(flow))))
+  const starredCount = computed(() => typeFlows.value.filter(flow => starred.value.has(flow.id)).length)
   const hosts = computed(() => {
     const groups = new Map<string, Flow[]>()
-    for (const flow of flows.value) {
+    for (const flow of typeFlows.value) {
       const group = groups.get(flow.request.host)
       if (group) group.push(flow)
       else groups.set(flow.request.host, [flow])
     }
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
   })
-  const errors = computed(() => flows.value.filter(flow => flow.error || (flow.response?.statusCode || 0) >= 400).length)
+  const errors = computed(() => typeFlows.value.filter(flow => flow.error || (flow.response?.statusCode || 0) >= 400).length)
   const scoped = computed(() => {
     const search = query.value.trim().toLowerCase()
-    const filtered = flows.value.filter(flow => {
+    const filtered = typeFlows.value.filter(flow => {
       if (expressionIds.value && !expressionIds.value.has(flow.id)) return false
       if (host.value && flow.request.host !== host.value) return false
       if (scope.value === 'errors' && !flow.error && (flow.response?.statusCode || 0) < 400) return false
@@ -183,8 +188,8 @@ export function useWorkspace() {
     const filtered = classified.value.filter(item => filter.value === 'all' || item.category === filter.value).map(item => item.flow)
     return sortByDuration.value ? filtered.sort((a, b) => duration(b) - duration(a)) : newestFirst.value ? filtered.reverse() : filtered
   })
-  const selectedFlow = computed(() => flows.value.find(flow => flow.id === selected.value))
-  const resetKey = computed(() => JSON.stringify([host.value, scope.value, query.value, filter.value, newestFirst.value, sortByDuration.value]))
+  const selectedFlow = computed(() => typeFlows.value.find(flow => flow.id === selected.value))
+  const resetKey = computed(() => JSON.stringify([selectedTypes.value, host.value, scope.value, query.value, filter.value, newestFirst.value, sortByDuration.value]))
   function fileAction(action: 'open' | 'save' | 'export') { return run(async () => {
     menu.value = false; exportMenu.value = false
     if (!desktop) throw new Error('请在桌面应用中打开、保存或导出会话。')
@@ -300,5 +305,5 @@ export function useWorkspace() {
     exitDemo, toggle, openModal, changeMode, saveSettings, hosts, errors, visible, selectedFlow, resetKey,
     fileAction, clear, copy, selectFlow, toggleSet, paths, filterTabs, tools, jobs, editingFlow, editorMode,
     compareBase, compareRight, editSelected, submitEdit, resolveBreakpoint, saveToolConfig, replayVisible,
-    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile }
+    cancelReplay, compareSelected, selectById, openHar, expression, applyExpression, nativeFile, selectedTypes, typeFlows, starredCount }
 }
