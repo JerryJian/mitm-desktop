@@ -1,10 +1,16 @@
 import type { Message } from './types'
+import { jwtDecode } from 'jwt-decode'
+import protobuf from 'protobufjs/minimal.js'
+import xmlFormat from 'xml-formatter'
+import { codeFormats, codeFormatForMime } from './code-languages.ts'
+import type { CodeFormat } from './code-languages.ts'
 
-export type PreviewFormat = 'json' | 'text' | 'image' | 'form' | 'protobuf' | 'jwt'
+export type PreviewFormat = 'json' | 'xml' | 'html' | 'text' | 'image' | 'form' | 'protobuf' | 'jwt' | CodeFormat
 export const previewFormats: { value: PreviewFormat; label: string }[] = [
-  { value: 'json', label: 'JSON' }, { value: 'text', label: '文本' },
+  { value: 'json', label: 'JSON' }, { value: 'xml', label: 'XML' }, { value: 'html', label: 'HTML' }, { value: 'text', label: '文本' },
   { value: 'image', label: '图片' }, { value: 'form', label: '表单' },
   { value: 'protobuf', label: 'Protobuf / gRPC' }, { value: 'jwt', label: 'JWT' },
+  ...codeFormats,
 ]
 export function messageContentType(message?: Message | null) {
   return message?.contentType || message?.headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] || ''
@@ -15,7 +21,11 @@ export function bodyString(message: Message) {
 export function detectPreview(message?: Message | null): PreviewFormat {
   const mime = messageContentType(message).split(';')[0]!.trim().toLowerCase()
   if (mime.includes('json')) return 'json'
+  if (mime === 'text/html') return 'html'
+  const code = codeFormatForMime(mime)
+  if (code) return code
   if (mime.startsWith('image/')) return 'image'
+  if (mime === 'application/xml' || mime === 'text/xml' || mime.endsWith('+xml')) return 'xml'
   if (mime.includes('form-urlencoded') || mime === 'multipart/form-data') return 'form'
   if (mime.includes('protobuf') || mime.includes('proto') || mime.includes('grpc')) return 'protobuf'
   if (mime === 'application/jwt' || mime.endsWith('+jwt') || mime === 'application/jose') return 'jwt'
@@ -34,58 +44,102 @@ export function decodeJwt(source: string) {
   const parts = token.split('.')
   if (parts.length === 5) throw new Error('这是加密的 JWE，无法直接解码载荷。')
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts.every(part => /^[A-Za-z0-9_-]*$/.test(part))) throw new Error('JWT 应包含 Header.Payload.Signature 三段 Base64URL 数据。')
-  function json(part: string) {
-    const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
-    const bytes = Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')), char => char.charCodeAt(0))
-    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  function object(value: unknown) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('JWT Header 和 Payload 必须是 JSON 对象。')
     return value as Record<string, unknown>
   }
-  return { header: json(parts[0]), payload: json(parts[1]), signature: parts[2]!, verified: false }
+  return { header: object(jwtDecode(token, { header: true })), payload: object(jwtDecode(token)), signature: parts[2]!, verified: false }
 }
 
 export function previewText(message: Message, format: PreviewFormat) {
   const text = bodyString(message)
   if (format === 'json') return JSON.stringify(JSON.parse(text), null, 2)
   if (format === 'jwt') return JSON.stringify(decodeJwt(text), null, 2)
+  if (format === 'xml') return formatXml(text)
+  if (format === 'html') return text
   return text
 }
 
+export function formatXml(text: string): string {
+  // HTML documents are not subject to XML's case-sensitive DOCTYPE and tag rules.
+  if (/^\s*<!doctype\s+html(?:\s|>)/i.test(text)) return text
+  try { return xmlFormat(text, { indentation: '  ', collapseContent: true, lineSeparator: '\n', throwOnFailure: true, strictMode: true }) }
+  catch { throw new Error('XML 格式无效，请检查标签闭合、属性和实体转义。') }
+}
+
+export interface ProtobufField { number: number; wire: number; value: string }
+export class ProtobufDecodeError extends Error {
+  offset: number
+  fields: ProtobufField[]
+  constructor(reason: string, offset: number, fields: ProtobufField[]) {
+    super(`偏移 0x${offset.toString(16).padStart(4, '0')}：${reason}`)
+    this.name = 'ProtobufDecodeError'
+    this.offset = offset
+    this.fields = [...fields]
+  }
+}
 export function protobufFields(bytes: Uint8Array) {
-  let offset = 0
+  const reader = protobuf.Reader.create(bytes)
+  let fieldOffset = 0
+  const fields: ProtobufField[] = []
   function varint() {
-    let value = 0n
-    for (let shift = 0n; shift < 70n && offset < bytes.length; shift += 7n) {
-      const byte = bytes[offset++]!
-      value |= BigInt(byte & 127) << shift
-      if (!(byte & 128)) return value
+    const start = reader.pos
+    const value = reader.uint64()
+    // protobuf.js accepts overflowing tenth bytes; diagnostics keep strict uint64 bounds.
+    if (reader.pos - start === 10 && bytes[reader.pos - 1]! > 1) throw new Error('Protobuf varint 超出 uint64 范围。')
+    return BigInt(value.toString())
+  }
+  function parse(group?: number, depth = 0) {
+    if (depth > 64) throw new Error('Protobuf 分组嵌套超过 64 层。')
+    while (reader.pos < reader.len) {
+      fieldOffset = reader.pos
+      const tag = varint(), number = Number(tag >> 3n), wire = Number(tag & 7n)
+      if (number < 1 || number > 536870911) throw new Error('Protobuf 字段编号无效。')
+      if (wire === 4) {
+        if (group === undefined) throw new Error(`字段 ${number} 出现未配对的分组结束标记（wire type 4）。`)
+        if (group !== number) throw new Error(`分组结束字段 ${number} 与开始字段 ${group} 不匹配。`)
+        fields.push({ number, wire, value: `${'  '.repeat(depth - 1)}分组结束` })
+        return
+      }
+      if (wire === 3) {
+        fields.push({ number, wire, value: `${'  '.repeat(depth)}分组开始` })
+        parse(number, depth + 1)
+        continue
+      }
+      let value: string
+      if (wire === 0) value = varint().toString()
+      else if (wire === 1 || wire === 5) {
+        const start = reader.pos
+        const numberValue = wire === 1 ? reader.double() : reader.float()
+        const data = bytes.subarray(start, reader.pos)
+        value = `${numberValue} / 0x${[...data].reverse().map(n => n.toString(16).padStart(2, '0')).join('')}`
+      } else if (wire === 2) {
+        const data = reader.bytes()
+        try {
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
+          value = /[\x00-\x08\x0e-\x1f]/.test(text) ? `hex: ${[...data].map(n => n.toString(16).padStart(2, '0')).join(' ')}` : text
+        } catch { value = `hex: ${[...data].map(n => n.toString(16).padStart(2, '0')).join(' ')}` }
+      } else throw new Error(`无效的 Protobuf wire type ${wire}（有效值为 0–5）。`)
+      fields.push({ number, wire, value: '  '.repeat(depth) + value })
     }
-    throw new Error('Protobuf varint 不完整或过长。')
+    if (group !== undefined) {
+      fieldOffset = reader.pos
+      throw new Error(`字段 ${group} 的分组缺少结束标记，数据可能被截断。`)
+    }
   }
-  function take(length: number) {
-    if (!Number.isSafeInteger(length) || length < 0 || offset + length > bytes.length) throw new Error('Protobuf 字段越出正文范围。')
-    const value = bytes.slice(offset, offset + length); offset += length; return value
-  }
-  const fields: { number: number; wire: number; value: string }[] = []
-  while (offset < bytes.length) {
-    const tag = varint(), number = Number(tag >> 3n), wire = Number(tag & 7n)
-    if (number < 1 || number > 536870911) throw new Error('Protobuf 字段编号无效。')
-    let value: string
-    if (wire === 0) value = varint().toString()
-    else if (wire === 1 || wire === 5) {
-      const data = take(wire === 1 ? 8 : 4)
-      const view = new DataView(data.buffer)
-      value = `${wire === 1 ? view.getFloat64(0, true) : view.getFloat32(0, true)} / 0x${[...data].reverse().map(n => n.toString(16).padStart(2, '0')).join('')}`
-    } else if (wire === 2) {
-      const data = take(Number(varint()))
-      try {
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
-        value = /[\x00-\x08\x0e-\x1f]/.test(text) ? `hex: ${[...data].map(n => n.toString(16).padStart(2, '0')).join(' ')}` : text
-      } catch { value = `hex: ${[...data].map(n => n.toString(16).padStart(2, '0')).join(' ')}` }
-    } else throw new Error(`不支持的 Protobuf wire type ${wire}，请使用十六进制视图。`)
-    fields.push({ number, wire, value })
+  try { parse() } catch (error) {
+    const reason = error instanceof RangeError ? 'Protobuf 字段越出正文范围或数据被截断。'
+      : error instanceof Error ? /varint/i.test(error.message) ? 'Protobuf varint 无效或超出 uint64 范围。' : error.message : String(error)
+    throw new ProtobufDecodeError(reason, fieldOffset, fields)
   }
   return fields
+}
+
+export function inspectProtobuf(bytes: Uint8Array): { fields: ProtobufField[]; error?: string } {
+  try { return { fields: protobufFields(bytes) } } catch (error) {
+    if (error instanceof ProtobufDecodeError) return { fields: error.fields, error: error.message }
+    return { fields: [], error: String(error) }
+  }
 }
 
 export function formFields(text: string, contentType: string): [string, string][] {

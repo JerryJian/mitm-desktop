@@ -7,8 +7,11 @@ import WebSocketMessages from './WebSocketMessages.vue'
 import { desktop } from '../desktop'
 import ContentPreview from './ContentPreview.vue'
 import ProtocolMessages from './ProtocolMessages.vue'
+import CodeViewer from './CodeViewer.vue'
 import { detectPreview, previewFormats, previewText } from '../content-views'
 import type { PreviewFormat } from '../content-views'
+import { storedBoolean } from '../composables'
+import { bodyFilename } from '../body-filename'
 const props = defineProps<{ flow?: Flow; starred: boolean; running: boolean; busy: boolean; hasCompareBase: boolean }>()
 const emit = defineEmits<{ copy: [text: string, label?: string]; star: []; close: []; edit: []; compare: []; release: []; drop: []; editBreakpoint: [] }>()
 const side = ref<'request' | 'response'>('response')
@@ -17,13 +20,14 @@ const urlExpanded = ref(false)
 watch(() => props.flow?.id, () => { urlExpanded.value = false })
 watch(() => props.flow?.id, () => { if (tab.value === 'websocket' && !props.flow?.websocket) tab.value = 'body' })
 const format = ref('preview')
+const wrapBody = storedBoolean('mitm-desktop:body-wrap')
 const previewFormat = ref<PreviewFormat | 'auto'>('auto')
 const fileError = ref('')
 const fileStatus = ref('')
 async function saveBody() {
   if (!message.value || !desktop) return
   try {
-    const name = `${side.value}-${props.flow!.id}.bin`
+    const name = bodyFilename(props.flow!, side.value, message.value)
     const path = await desktop.saveDataFile(name, message.value.body)
     fileStatus.value = path ? `正文已保存：${path}` : ''
     fileError.value = ''
@@ -37,7 +41,8 @@ const tabs = computed(() => [
 const message = computed(() => props.flow?.[side.value])
 const detectedFormat = computed(() => detectPreview(message.value))
 const activePreview = computed(() => previewFormat.value === 'auto' ? detectedFormat.value : previewFormat.value)
-const detectedLabel = computed(() => previewFormats.find(item => item.value === detectedFormat.value)?.label || '文本')
+const detectedLabel = computed(() => previewFormats.find(item => item.value === detectedFormat.value)?.label ||
+  (detectedFormat.value.startsWith('code:') ? detectedFormat.value.slice(5) : '文本'))
 watch([() => props.flow?.id, side], () => {
   previewFormat.value = 'auto'; format.value = 'preview'; fileStatus.value = ''; fileError.value = ''
 })
@@ -90,8 +95,8 @@ const timings = computed(() => {
           <p v-if="fileError" class="notice error-notice">{{ fileError }}</p>
           <p v-if="fileStatus" class="notice" role="status">{{ fileStatus }}</p>
           <div v-if="message?.truncated" class="notice">此旧会话的正文已被截断。</div>
-          <div v-if="message?.body" class="body-code"><ContentPreview v-if="format === 'preview'" :message="message" :format="activePreview" /><pre v-else>{{ bodyText }}</pre></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
-          <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
+          <div v-if="message?.body" class="body-code"><ContentPreview v-if="format === 'preview'" :wrap="wrapBody" :message="message" :format="activePreview" /><CodeViewer v-else :wrap="wrapBody" :text="bodyText" :label="format === 'hex' ? '十六进制正文' : '原始正文'" /></div><div v-else class="body-empty"><FileCode2 :size="28" /><span>{{ message ? message.streamed ? '此正文已流式转发，未保留预览。' : '此报文没有正文' : flow.error || '等待服务器响应' }}</span></div>
+          <div class="body-footer"><span>{{ bytes(message?.bodySize || 0) }}</span><span class="body-footer-options"><label class="body-wrap-option"><input v-model="wrapBody" type="checkbox" />自动换行</label>UTF-8 <span class="footer-divider">/</span>{{ message?.httpVersion || '—' }}</span></div>
         </template>
         <div v-if="tab === 'timing'" class="timing-view"><div class="section-label">请求耗时</div><div class="timing-total">{{ flow.response ? elapsed(duration(flow)) : '—' }}<span>总耗时</span></div><div v-for="item in timings" :key="item.kind" class="timing-row"><div><span>{{ item.label }}</span><code>{{ elapsed(item.value) }}</code></div><div class="timing-track"><span :class="item.kind" :style="{ width: `${Math.max(1, item.value / Math.max(duration(flow), 1) * 100)}%` }" /></div></div><div class="notice">耗时来自 mitmproxy 的报文时间戳，不含独立的 DNS 与 TLS 阶段。</div></div>
         <WebSocketMessages v-if="tab === 'websocket' && flow.websocket" :flow="flow" @copy="emit('copy', $event)" />

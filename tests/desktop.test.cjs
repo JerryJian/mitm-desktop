@@ -106,8 +106,14 @@ test('production Electron window captures real traffic and supports inspection a
   await row.waitFor()
   await page.locator('.status-code').filter({ hasText: '200' }).waitFor()
   await row.click()
+  await desktop.evaluate(({ clipboard }) => {
+    const write = clipboard.writeText.bind(clipboard)
+    clipboard.writeText = text => { globalThis.__lastClipboardText = text; write(text) }
+  })
   await page.getByRole('button', { name: '复制 cURL', exact: true }).click()
-  assert.match(await desktop.evaluate(({ clipboard }) => clipboard.readText()), /desktop-smoke/)
+  await page.getByRole('status').filter({ hasText: 'cURL 已复制' }).waitFor()
+  // Verify the payload passed to Electron independently of the OS clipboard state.
+  assert.match(await desktop.evaluate(() => globalThis.__lastClipboardText), /desktop-smoke/)
   await page.getByText('桌面抓包验证', { exact: false }).waitFor()
   await page.getByRole('button', { name: /^报文头/ }).click()
   await page.locator('.header-entry').filter({ hasText: 'application/json' }).waitFor()

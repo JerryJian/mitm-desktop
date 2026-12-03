@@ -1,5 +1,18 @@
 import { ref, watch } from 'vue'
 
+export function storedBoolean(key: string, fallback = false) {
+  let saved = fallback
+  try {
+    const value = localStorage.getItem(key)
+    if (value === 'true' || value === 'false') saved = value === 'true'
+  } catch { /* optional preference */ }
+  const state = ref(saved)
+  watch(state, value => {
+    try { localStorage.setItem(key, String(value)) } catch { /* optional preference */ }
+  })
+  return state
+}
+
 export function storedNumber(key: string, fallback: number, min: number, max: number) {
   let saved = fallback
   try {

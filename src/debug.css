@@ -20,6 +20,18 @@
 .body-toolbar > div:last-child { margin-left: auto; min-width: 0; flex-wrap: nowrap; }
 .body-format-select { width: auto; max-width: 160px; min-width: 85px; padding: 3px 5px; border: 1px solid #dce5ed; border-radius: 3px; background: #fff; color: inherit; font: inherit; }
 .content-preview h4 { margin: 12px 0 6px; }
+.code-viewer { min-width: 0; max-width: 100%; overflow: hidden; }
+.request-editor .code-viewer { border: 1px solid #dce5ed; border-radius: 4px; }
+.code-viewer .cm-editor { min-width: 0; }
+.code-viewer .cm-content { white-space: pre; }
+.code-viewer .cm-lineWrapping { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.body-footer-options { display: inline-flex; align-items: center; gap: 6px; }
+.body-wrap-option { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; font-size: 11px; white-space: nowrap; }
+.body-code .content-preview:not(.wrap-body) pre { white-space: pre; overflow-wrap: normal; word-break: normal; overflow-x: auto; }
+.content-preview.wrap-body pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.content-preview.wrap-body .headers-table { table-layout: fixed; width: 100%; }
+.code-viewer .cm-search input { width: auto; min-width: 0; }
+.code-viewer .cm-search button { display: inline-block; }
 .inspector-url { max-height: none; overflow: visible; flex-shrink: 0; }
 .request-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .request-summary .request-meta { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
