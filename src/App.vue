@@ -13,7 +13,7 @@ import RequestTable from './components/RequestTable.vue'
 import Inspector from './components/Inspector.vue'
 import NativeOptions from './components/NativeOptions.vue'
 import RuleSettings from './components/RuleSettings.vue'
-import CaptureOptions from './components/CaptureOptions.vue'
+import CaptureSettings from './components/CaptureSettings.vue'
 import RequestEditor from './components/RequestEditor.vue'
 import ToolsManager from './components/ToolsManager.vue'
 import ReplayManager from './components/ReplayManager.vue'
@@ -80,7 +80,7 @@ function headerPointer(event: PointerEvent) {
       <button class="tool-button" :disabled="!running || busy || demo" @click="openModal('curl')">导入 cURL</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('save')"><Folder :size="16" />保存会话</button>
       <button class="tool-button" :disabled="demo || !flows.length" @click="fileAction('export')"><ArrowDownToLine :size="16" />导出</button>
-    </div><div class="toolbar-right"><div class="capture-modes"><ModeSwitch label="代理" :checked="settings.captureProxy" :disabled="busy || running || transitioning" @change="changeMode('captureProxy')" /><ModeSwitch label="本地应用程序" :checked="settings.captureLocal" :disabled="busy || running || transitioning" @change="changeMode('captureLocal')" /></div><button class="proxy-pill" @click="openModal('settings')"><span class="tiny-dot" :class="running ? 'live' : 'idle'" /><span>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</span><ChevronDown :size="12" /></button><button class="tool-button certificate-button" @click="openModal('certificate')"><ShieldCheck :size="16" />HTTPS 设置 <ArrowUpRight :size="12" /></button></div></div>
+    </div><div class="toolbar-right"><div class="capture-modes"><ModeSwitch label="代理" :checked="settings.captureProxy" :disabled="busy || running || transitioning" @change="changeMode('captureProxy')" /><ModeSwitch label="本地应用程序" :checked="settings.captureLocal" :disabled="busy || running || transitioning" @change="changeMode('captureLocal')" /></div><button class="proxy-pill" @click="openModal('settings')"><span class="tiny-dot" :class="running ? 'live' : 'idle'" /><span>{{ settings.captureLocal ? settings.localTargets || '全部本机应用' : `${settings.listenHost}:${settings.port}` }}</span><ChevronDown :size="12" /></button></div></div>
     <div class="workspace">
       <aside class="sidebar" :style="{ width: `clamp(200px, ${sidebarWidth}px, min(600px, 40vw))` }">
         <div class="workspace-label workspace-type-heading"><span>工作区</span><RequestTypeFilter v-model="selectedTypes" :flows="flows" /></div>
@@ -144,8 +144,8 @@ function headerPointer(event: PointerEvent) {
     </div>
     <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
     <div v-if="toast" class="toast" role="status"><Check :size="16" /><span>{{ toast }}</span><button title="关闭提示" @click="toast = ''"><X :size="14" /></button></div>
-    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal) }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-heading"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比', curl: '导入 cURL' })[modal] }}</h2>
+    <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal), 'proxy-settings-modal': modal === 'settings' }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-heading"><div class="modal-title-group"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比', curl: '导入 cURL' })[modal] }}</h2></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div>
       <ToolsManager v-if="modal === 'tools'" :config="tools" :busy="busy" :running="running" @save="saveToolConfig" @close="modal = null" />
       <CurlImport v-else-if="modal === 'curl'" :busy="busy" @close="modal = null" @submit="request => run(async () => { await desktop?.control({ action: 'replay', requests: [request] }); modal = null })" />
       <RequestEditor v-else-if="modal === 'editor' && editingFlow" :flow="editingFlow" :mode="editorMode" :busy="busy" :needs-engine-start="!running" @submit="submitEdit" @close="modal = null" />
@@ -153,12 +153,10 @@ function headerPointer(event: PointerEvent) {
       <template v-else-if="modal === 'compare' && compareBase && compareRight"><FlowCompare :left="compareBase" :right="compareRight" /><div class="modal-actions"><button class="secondary" @click="compareBase = undefined; modal = null">清除对比基准</button><button class="primary" @click="modal = null">关闭</button></div></template>
       <template v-else-if="modal === 'settings'">
         <div class="settings-tabs" role="tablist" aria-label="设置分类"><button role="tab" :aria-selected="settingsTab === 'capture'" @click="settingsTab = 'capture'">抓包 / 转发</button><button role="tab" :aria-selected="settingsTab === 'rules'" @click="settingsTab = 'rules'">自动规则</button><button role="tab" :aria-selected="settingsTab === 'native'" @click="settingsTab = 'native'">mitmproxy 原生选项 ({{ Object.keys(draft.nativeOptions).length }})</button></div>
-        <NativeOptions v-if="settingsTab === 'native'" v-model="draft" /><RuleSettings v-else-if="settingsTab === 'rules'" v-model="draft" /><template v-else><p>选择抓包方式，可以同时启用。停止抓包后可修改设置。</p><CaptureOptions v-model="draft" />
-          <label v-if="draft.captureProxy || draft.extraModes.length" class="field-label">监听地址<input v-model="draft.listenHost" placeholder="127.0.0.1" /></label>
-          <label v-if="draft.captureProxy" class="field-label">代理端口<input v-model.number="draft.port" type="number" min="1024" max="65535" /></label>
-          <label class="field-label">附加抓包模式（每行一项）<textarea rows="2" :value="draft.extraModes.join('\n')" placeholder="reverse:https://example.com@8082" @input="draft.extraModes = ($event.target as HTMLTextAreaElement).value.split('\n').filter(Boolean)" /><small>支持 reverse、socks5、wireguard、dns、tun、transparent 等引擎原生模式。附加监听服务请使用 @端口分配独立端口，避免与普通代理重复。</small></label>
-          <label class="field-label">mitmdump 可执行文件<span class="path-input"><input v-model="draft.executable" placeholder="自动检测系统安装位置" /><button title="选择可执行文件" @click="run(async () => { const path = await desktop?.pickExecutable(); if (path) draft.executable = path })"><FolderOpen :size="17" /></button></span></label>
-        </template><div class="modal-actions"><button class="secondary" @click="modal = null">取消</button><button class="primary" :disabled="busy || running || transitioning" @click="saveSettings">保存设置</button></div><p v-if="running" class="danger-text small">请先停止抓包，再修改配置。</p>
+        <div class="settings-body">
+          <NativeOptions v-if="settingsTab === 'native'" v-model="draft" /><RuleSettings v-else-if="settingsTab === 'rules'" v-model="draft" /><CaptureSettings v-else v-model="draft" />
+        </div>
+        <div class="settings-footer"><p class="small" :class="{ 'danger-text': running || transitioning }">{{ running || transitioning ? '请先停止抓包，再修改配置。' : '保存后下次启动引擎生效。' }}</p><div class="modal-actions"><button class="secondary" @click="modal = null">取消</button><button class="primary" :disabled="busy || running || transitioning" @click="saveSettings">保存设置</button></div></div>
       </template>
       <template v-else-if="modal === 'certificate'">
         <p>两种抓包模式都需要客户端信任 CA 才能解密 HTTPS。本应用的证书独立于 mitmweb，首次启动引擎后生成。</p>
