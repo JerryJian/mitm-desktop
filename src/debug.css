@@ -55,6 +55,9 @@
 .type-filter-menu label:hover { background: #f3f7f4; }
 .type-filter-menu small { margin-left: auto; color: #7a8b9e; }
 .type-filter-menu p { font-size: 11px; line-height: 1.5; color: #7a8b9e; margin: 8px 0; }
+.inspector-heading .replay-badge { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px solid #c9dfd7; border-radius: 999px; background: #edf7f2; color: #28765e; font-size: 10px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.request-method { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.request-method .replay-marker { display: inline-flex; align-items: center; flex: 0 0 auto; color: #28765e; }
 .inspector-url { max-height: none; overflow: visible; flex-shrink: 0; }
 .request-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .request-summary .request-meta { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
