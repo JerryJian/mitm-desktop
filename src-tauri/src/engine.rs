@@ -48,6 +48,8 @@ pub struct Engine {
     pub inner: Arc<Mutex<Capture>>,
     pub resources: PathBuf,
     pub confdir: PathBuf,
+    pub replay_only: bool,
+    pub job_changed: Arc<tokio::sync::Notify>,
 }
 pub fn command(path: PathBuf) -> Command {
     let mut cmd = Command::new(path);
@@ -61,11 +63,15 @@ impl Engine {
             inner: Arc::new(Mutex::new(Capture::default())),
             resources,
             confdir,
+            replay_only: false,
+            job_changed: Arc::new(tokio::sync::Notify::new()),
         }
     }
     pub async fn update(&self, app: &AppHandle, state: Value) {
         self.inner.lock().await.state = state.clone();
-        let _ = app.emit("proxy:state", state);
+        if !self.replay_only {
+            let _ = app.emit("proxy:state", state);
+        }
     }
     pub async fn log(&self, app: &AppHandle, text: String) {
         let entry = json!({"time":chrono::Utc::now().timestamp_millis(),"text":text.chars().take(2000).collect::<String>()});
@@ -94,7 +100,11 @@ impl Engine {
     }
     pub async fn start(&self, app: AppHandle, settings: Settings) -> Result<Value> {
         let settings = settings.validate()?;
-        let args = settings.mode_args()?;
+        let args = if self.replay_only {
+            vec!["-n".into()]
+        } else {
+            settings.mode_args()?
+        };
         let executable = config::executable(&settings.executable, &self.resources)?;
         {
             let mut inner = self.inner.lock().await;
@@ -105,7 +115,9 @@ impl Engine {
             }
             inner.state = config::state("starting", &settings, None);
         }
-        let _ = app.emit("proxy:state", config::state("starting", &settings, None));
+        if !self.replay_only {
+            let _ = app.emit("proxy:state", config::state("starting", &settings, None));
+        }
         let result = self
             .spawn(app.clone(), settings.clone(), executable, args)
             .await;
@@ -128,6 +140,18 @@ impl Engine {
             .tempdir_in(&self.confdir)
             .map_err(|e| e.to_string())?;
         let mut native = settings.native_options.clone();
+        if self.replay_only {
+            for name in [
+                "client_replay",
+                "server_replay",
+                "rfile",
+                "readfile",
+                "save_stream_file",
+                "hardump",
+            ] {
+                native.remove(name);
+            }
+        }
         let scripts = native.remove("scripts").unwrap_or(json!([]));
         if !scripts
             .as_array()
@@ -275,6 +299,7 @@ impl Engine {
                                     .jobs
                                     .insert(id.to_string(), event["job"].clone());
                                 let _ = reader_app.emit("proxy:job", event["job"].clone());
+                                reader.job_changed.notify_one();
                             }
                         }
                         Ok(event) if event["type"] == "diagnostic" => {
@@ -370,6 +395,7 @@ impl Engine {
                 }
             }
             engine.update(&app, next).await;
+            engine.job_changed.notify_one();
             drop(runtime);
             let _ = done_tx.send(true);
         });

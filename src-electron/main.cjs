@@ -79,6 +79,7 @@ app.whenReady().then(async () => {
   })
   handle('proxy:snapshot', () => engine.snapshot())
   handle('proxy:control', command => engine.control(command))
+  handle('proxy:replay', command => engine.replay(command, settings))
   handle('proxy:data-task', task => engine.dataTask(task, settings.executable))
   handle('tools:get', () => loadTools(confdir))
   handle('tools:save', tools => saveTools(engine, tools))
@@ -113,7 +114,7 @@ app.whenReady().then(async () => {
     return getEngineOptions(executable)
   })
   handle('app:save-settings', async value => {
-    if (engine.child || engine.state.status === 'starting') throw new Error('请先停止代理，再修改设置。')
+    if (engine.child || engine.replayEngine || engine.state.status === 'starting') throw new Error('请先停止代理或等待独立重发完成，再修改设置。')
     const next = validateSettings(value)
     if (Object.keys(next.nativeOptions).length) {
       next.nativeOptions = validateNativeOptions(next.nativeOptions, await getEngineOptions(next.executable))
@@ -137,7 +138,7 @@ app.whenReady().then(async () => {
   }))
   handle('session:har', ids => saveAs('har', toHar(selectedFlows(ids))))
   handle('session:open', async () => {
-    if (engine.child) throw new Error('请先停止代理，再打开已有会话。')
+    if (engine.child || engine.replayEngine) throw new Error('请先停止代理或等待独立重发完成，再打开已有会话。')
     const result = await dialog.showOpenDialog(window, {
       properties: ['openFile'], filters: [{ name: 'MITM Desktop Session', extensions: ['mitm-session'] }],
     })
@@ -148,7 +149,7 @@ app.whenReady().then(async () => {
     return { flows, name: path.basename(result.filePaths[0]) }
   })
   handle('session:import', values => {
-    if (engine.child) throw new Error('请先停止抓包，再导入会话。')
+    if (engine.child || engine.replayEngine) throw new Error('请先停止抓包或等待独立重发完成，再导入会话。')
     const flows = validateSession({ format: 'mitm-desktop-session', version: 1, flows: values })
     engine.clear()
     flows.forEach(flow => engine.accept(flow))

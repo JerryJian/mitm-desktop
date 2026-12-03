@@ -52,7 +52,7 @@ function submit() {
     <CodeViewer v-model:text="body" :language="language" :readonly="false" label="编辑正文" min-height="180px" max-height="300px" />
     <div v-if="error" class="notice error-notice">{{ error }}</div>
     <p class="debug-note">{{ mode === 'replay' ? '发送后创建独立请求，保留原请求。重发使用当前引擎的代理、TLS 和映射规则，不触发桌面断点。' : '修改后作用于当前等待中的连接。二进制正文请使用 Base64 编码。' }}</p>
-    <p v-if="mode === 'replay' && needsEngineStart" class="notice">引擎尚未运行，发送时将按当前抓包设置启动引擎。</p>
-    <div class="modal-actions"><button class="secondary" @click="emit('close')">取消</button><button class="primary" :disabled="busy" @click="submit">{{ mode === 'replay' ? needsEngineStart ? '启动引擎并发送' : '发送请求' : '保存并放行' }}</button></div>
+    <p v-if="mode === 'replay' && needsEngineStart" class="notice">当前未抓包，将使用独立引擎发送，完成后自动退出；不会开启代理监听、本机抓包或系统代理。</p>
+    <div class="modal-actions"><button class="secondary" @click="emit('close')">取消</button><button class="primary" :disabled="busy" @click="submit">{{ mode === 'replay' ? '发送请求' : '保存并放行' }}</button></div>
   </div>
 </template>

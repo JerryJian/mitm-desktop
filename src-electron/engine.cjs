@@ -76,11 +76,12 @@ function toHar(flows) {
 }
 
 class ProxyEngine extends EventEmitter {
-  constructor({ addonPath, vendorDir, confdir }) {
+  constructor({ addonPath, vendorDir, confdir, replayOnly = false }) {
     super()
     this.addonPath = addonPath
     this.vendorDir = vendorDir
     this.confdir = confdir
+    this.replayOnly = replayOnly
     this.systemProxy = new SystemProxy({ script: path.join(path.dirname(addonPath), 'system_proxy.ps1'), confdir,
       engineExecutable: executable => findExecutable(executable, vendorDir) })
     this.child = null
@@ -109,12 +110,15 @@ class ProxyEngine extends EventEmitter {
   }
 
   async start({ port = 8080, executable = '', nativeOptions = {}, ...capture } = {}) {
-    if (this.child || this.state.status === 'starting') throw new Error('代理正在运行或正在停止，请稍后重试。')
+    if (this.child || this.replayEngine || this.state.status === 'starting') throw new Error('代理或独立重发正在运行或正在停止，请稍后重试。')
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('端口必须在 1024–65535 之间。')
     const modes = captureSettings({ port, ...capture })
-    const modeArgs = captureArgs({ port, ...modes })
+    const modeArgs = this.replayOnly ? ['-n'] : captureArgs({ port, ...modes })
     const command = findExecutable(executable, this.vendorDir)
     const native = normalizeNativeOptions(nativeOptions)
+    if (this.replayOnly) {
+      for (const name of ['client_replay', 'server_replay', 'rfile', 'readfile', 'save_stream_file', 'hardump']) delete native[name]
+    }
     const scripts = native.scripts || []
     if (!Array.isArray(scripts)) throw new Error('附加脚本 scripts 必须是路径列表。')
     delete native.scripts
@@ -237,6 +241,7 @@ class ProxyEngine extends EventEmitter {
   }
 
   async stop() {
+    if (this.replayEngine) await this.replayEngine.stop()
     const child = this.child
     if (!child) { await this.systemProxy.stop(); this.update({ status: 'stopped', error: null }); return this.state }
     this.update({ status: 'stopping' })
@@ -250,6 +255,7 @@ class ProxyEngine extends EventEmitter {
   }
 
   control(command) {
+    if (command?.action === 'cancelReplay' && this.replayEngine) return this.replayEngine.control(command)
     if (!this.child || this.state.status !== 'running') return Promise.reject(new Error('请先开始抓包，调试操作需要运行中的引擎。'))
     if (!command || !['configure', 'status', 'replay', 'cancelReplay', 'resolve', 'serverReplay', 'websocket'].includes(command.action)) return Promise.reject(new Error('无效的引擎操作。'))
     const id = randomUUID()
@@ -260,6 +266,36 @@ class ProxyEngine extends EventEmitter {
         if (error) { clearTimeout(timer); this.pending.delete(id); reject(error) }
       })
     })
+  }
+  async replay(command, settings) {
+    if (command?.action !== 'replay') throw new Error('无效的重发操作。')
+    if (this.state.status === 'running') return this.control(command)
+    if (this.child || this.replayEngine) throw new Error('引擎正在切换或已有独立重发任务，请稍后重试。')
+    const runner = new ProxyEngine({ addonPath: this.addonPath, vendorDir: this.vendorDir, confdir: this.confdir, replayOnly: true })
+    this.replayEngine = runner
+    runner.on('flow', flow => this.accept(flow))
+    runner.on('job', job => { this.jobs.set(job.id, job); this.emit('job', job) })
+    runner.on('log', entry => this.log(entry.text))
+    try {
+      await runner.start({ ...settings, captureProxy: false, captureLocal: false, systemProxy: false, extraModes: [] })
+      const result = await runner.control(command)
+      const job = await new Promise((resolve, reject) => {
+        const cleanup = () => { runner.off('job', changed); runner.off('state', exited) }
+        const changed = job => {
+          if (job?.id === result.job.id && ['completed', 'failed', 'cancelled'].includes(job.status)) { cleanup(); resolve(job) }
+        }
+        const exited = state => {
+          if (['stopped', 'error'].includes(state.status)) { cleanup(); reject(new Error(state.error || '独立重发引擎已退出。')) }
+        }
+        runner.on('job', changed); runner.on('state', exited)
+        changed(runner.jobs.get(result.job.id))
+        exited(runner.state)
+      })
+      if (job.status !== 'completed') throw new Error(job.error || '独立重发任务已取消。')
+      return { ...result, job }
+    } finally {
+      try { await runner.stop() } finally { this.replayEngine = null }
+    }
   }
   dataTask(task, executable = '') {
     return new Promise((resolve, reject) => {

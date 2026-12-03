@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('desktop', {
   close: () => ipcRenderer.invoke('window:close'),
   snapshot: () => ipcRenderer.invoke('proxy:snapshot'),
   control: command => ipcRenderer.invoke('proxy:control', command),
+  replay: command => ipcRenderer.invoke('proxy:replay', command),
   dataTask: task => ipcRenderer.invoke('proxy:data-task', task),
   tools: () => ipcRenderer.invoke('tools:get'),
   saveTools: tools => ipcRenderer.invoke('tools:save', tools),

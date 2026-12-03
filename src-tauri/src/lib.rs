@@ -23,6 +23,7 @@ use tokio::sync::Mutex;
 
 pub struct Desktop {
     engine: Engine,
+    replay_engine: Engine,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
     operation: Mutex<()>,
@@ -47,7 +48,90 @@ async fn snapshot(state: State<'_, Arc<Desktop>>) -> Result<Value> {
 }
 #[tauri::command]
 async fn control(state: State<'_, Arc<Desktop>>, command: Value) -> Result<Value> {
+    if command["action"] == "cancelReplay"
+        && state.replay_engine.inner.lock().await.state["status"] == "running"
+    {
+        return state.replay_engine.control(command).await;
+    }
     state.engine.control(command).await
+}
+#[tauri::command]
+async fn replay(app: AppHandle, state: State<'_, Arc<Desktop>>, command: Value) -> Result<Value> {
+    if command["action"] != "replay" {
+        return Err("无效的重发操作。".into());
+    }
+    let _guard = state.operation.lock().await;
+    let status = state.engine.inner.lock().await.state["status"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    if status == "running" {
+        return state.engine.control(command).await;
+    }
+    if matches!(status.as_str(), "starting" | "stopping") {
+        return Err("引擎正在切换状态，请稍后发送。".into());
+    }
+    let mut settings = state.settings.lock().await.clone();
+    settings.capture_proxy = false;
+    settings.capture_local = false;
+    settings.system_proxy = false;
+    settings.extra_modes.clear();
+    state.replay_engine.clear().await;
+    {
+        let mut capture = state.replay_engine.inner.lock().await;
+        capture.jobs.clear();
+        capture.logs.clear();
+    }
+    let result = async {
+        state.replay_engine.start(app.clone(), settings).await?;
+        let result = state.replay_engine.control(command).await?;
+        let id = result["job"]["id"]
+            .as_str()
+            .ok_or("无效的重发任务。")?
+            .to_string();
+        loop {
+            let changed = state.replay_engine.job_changed.notified();
+            let capture = state.replay_engine.inner.lock().await;
+            if let Some(job) = capture.jobs.get(&id) {
+                if job["status"] == "completed" {
+                    return Ok(json!({"job": job}));
+                }
+                if matches!(job["status"].as_str(), Some("failed" | "cancelled")) {
+                    return Err(job["error"]
+                        .as_str()
+                        .unwrap_or("独立重发任务失败或取消。")
+                        .to_string());
+                }
+            }
+            if matches!(capture.state["status"].as_str(), Some("error" | "stopped")) {
+                return Err("独立重发引擎已退出。".into());
+            }
+            drop(capture);
+            changed.await;
+        }
+    }
+    .await;
+    let stopped = state.replay_engine.stop().await;
+    {
+        let runner = state.replay_engine.inner.lock().await;
+        let mut capture = state.engine.inner.lock().await;
+        for flow in &runner.flows {
+            let id = flow["id"].as_str().ok_or("无效请求 ID")?.to_string();
+            if let Some(index) = capture.indices.get(&id).copied() {
+                capture.flows[index] = flow.clone();
+            } else {
+                let index = capture.flows.len();
+                capture.indices.insert(id, index);
+                capture.flows.push(flow.clone());
+            }
+        }
+        capture.jobs.extend(runner.jobs.clone());
+        capture.logs.extend(runner.logs.clone());
+        let excess = capture.logs.len().saturating_sub(100);
+        capture.logs.drain(..excess);
+    }
+    stopped?;
+    result
 }
 #[tauri::command]
 async fn data_task(state: State<'_, Arc<Desktop>>, task: Value) -> Result<Value> {
@@ -148,6 +232,7 @@ async fn start(app: AppHandle, state: State<'_, Arc<Desktop>>) -> Result<Value> 
 }
 #[tauri::command]
 async fn stop(app: AppHandle, state: State<'_, Arc<Desktop>>) -> Result<Value> {
+    state.replay_engine.stop().await?;
     let active = state
         .engine
         .inner
@@ -371,8 +456,11 @@ pub fn run() {
                 .and_then(|value| value.validate().ok())
                 .unwrap_or_default();
             let engine = Engine::new(resources, data.join("mitmproxy"));
+            let mut replay_engine = Engine::new(engine.resources.clone(), engine.confdir.clone());
+            replay_engine.replay_only = true;
             app.manage(Arc::new(Desktop {
                 engine,
+                replay_engine,
                 settings: Mutex::new(saved),
                 settings_path,
                 operation: Mutex::new(()),
@@ -384,6 +472,7 @@ pub fn run() {
             platform,
             snapshot,
             control,
+            replay,
             data_task,
             tools,
             save_tools,
@@ -412,6 +501,7 @@ pub fn run() {
                 if !state.exiting.swap(true, Ordering::SeqCst) {
                     let app = window.app_handle().clone();
                     tauri::async_runtime::spawn(async move {
+                        let _ = state.replay_engine.stop().await;
                         let _ = state.engine.stop().await;
                         app.exit(0);
                     });
@@ -427,6 +517,7 @@ pub fn run() {
                     api.prevent_exit();
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
+                        let _ = state.replay_engine.stop().await;
                         let _ = state.engine.stop().await;
                         app.exit(0);
                     });

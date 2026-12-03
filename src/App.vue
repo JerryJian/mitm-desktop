@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Activity, ArrowDown, ArrowDownToLine, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle,
-  ChevronsDownUp, ChevronsUpDown, Copy, Folder, FolderOpen, Globe2, HardDrive, Layers3, List, LockKeyhole, Minus, Network,
+  ChevronsDownUp, ChevronsUpDown, Copy, Folder, FolderOpen, Globe2, HardDrive, Layers3, List, Minus, Network,
   PanelLeftClose, Play, Plus, Search, Settings2, ShieldCheck, Square, Star, Terminal, Trash2, X, Zap } from '@lucide/vue'
 import { desktop } from './desktop'
 import { drag } from './composables'
@@ -71,7 +71,6 @@ function headerPointer(event: PointerEvent) {
       <nav class="app-menu"><div class="menu-wrap"><button @click="menu = !menu">文件 <ChevronDown :size="11" /></button>
         <template v-if="menu"><div class="menu-backdrop" @click="menu = false" /><div class="dropdown"><button @click="fileAction('open')"><FolderOpen :size="15" /> 打开会话 <kbd>Ctrl O</kbd></button><button @click="fileAction('save')"><HardDrive :size="15" /> 保存会话 <kbd>Ctrl S</kbd></button><button @click="fileAction('export')"><ArrowDownToLine :size="15" /> 导出 HAR</button><hr /><button :disabled="running || transitioning || busy || !desktop" @click="menu = false; nativeFile()"><FolderOpen :size="15" /> 打开原生流文件 (.mitm)</button><button :disabled="demo || busy || !visible.length || !desktop" @click="menu = false; nativeFile(true)"><ArrowDownToLine :size="15" /> 导出原生流文件 (.mitm)</button><hr /><button @click="loadDemo"><Layers3 :size="15" /> 浏览示例会话</button></div></template>
       </div><button @click="openModal('settings')">代理</button><button @click="openModal('certificate')">证书</button><button @click="openModal('tools')">调试规则</button><button @click="openModal('jobs')">重放任务<span v-if="jobs.some(job => job.status === 'running')" class="tiny-dot live" /></button><button @click="openModal('connect')">帮助</button></nav>
-      <div class="header-right"><span class="engine-state" :class="{ 'is-live': running, 'is-error': state.status === 'error' }"><span class="tiny-dot" />{{ running ? '引擎运行中' : transitioning ? '引擎连接中' : state.status === 'error' ? '引擎异常' : '引擎待命' }}</span></div>
       <div v-if="isTauri" class="window-controls"><button title="最小化" @click="desktop?.minimize?.()"><Minus :size="15" /></button><button title="最大化或还原" @click="desktop?.toggleMaximize?.()"><Square :size="13" /></button><button class="window-close" title="关闭窗口" @click="desktop?.close?.()"><X :size="17" /></button></div>
     </header>
     <div class="toolbar"><div class="toolbar-left">
@@ -119,7 +118,7 @@ function headerPointer(event: PointerEvent) {
       </aside>
       <div class="sidebar-resizer" role="separator" aria-label="调整左侧边栏宽度" aria-orientation="vertical" :aria-valuenow="sidebarWidth" :aria-valuemin="200" :aria-valuemax="600" tabindex="0" title="拖动调整侧栏宽度，双击恢复默认" @dblclick="sidebarWidth = 230" @keydown="sidebarKey" @pointerdown="sidebarDrag" />
       <main class="main-workspace">
-        <div class="session-bar"><div class="session-tab"><span class="tiny-dot" /><span>{{ sessionName }}</span><span v-if="demo" class="demo-tag">示例</span></div><button class="icon-button" title="打开已有会话" @click="fileAction('open')"><Plus :size="16" /></button><div class="session-bar-right"><button v-if="demo" class="text-button" @click="run(exitDemo)">退出示例 <X :size="12" /></button><span v-else><LockKeyhole :size="11" />流量仅保存在本机</span></div></div>
+        <div class="session-bar"><div class="session-tab"><span class="tiny-dot" /><span>{{ sessionName }}</span><span v-if="demo" class="demo-tag">示例</span></div><button class="icon-button" title="打开已有会话" @click="fileAction('open')"><Plus :size="16" /></button><div v-if="demo" class="session-bar-right"><button class="text-button" @click="run(exitDemo)">退出示例 <X :size="12" /></button></div></div>
         <div v-if="demo" class="demo-banner"><span><Layers3 :size="13" />示例会话 · 当前显示模拟流量，可自由探索界面。</span><button @click="run(exitDemo)">连接真实流量 <ArrowUpRight :size="12" /></button></div>
         <div v-if="settings.upstreamEnabled" class="upstream-route"><ArrowUpRight :size="14" /><span>二级代理：</span><code>{{ settings.upstreamUrl }}</code><button class="text-button" @click="openModal('settings')">设置</button></div>
         <div ref="splitRef" class="workspace-content" :style="{ gridTemplateColumns: showInspector ? `minmax(0, ${requestRatio}fr) 5px minmax(0, ${1 - requestRatio}fr)` : 'minmax(0, 1fr)' }">
@@ -143,7 +142,7 @@ function headerPointer(event: PointerEvent) {
         <div v-if="showLogs" class="log-panel"><div><span><Terminal :size="13" />代理日志</span><button class="icon-button" title="关闭日志" @click="showLogs = false"><X :size="14" /></button></div><pre>{{ logs.length ? logs.map(log => `[${new Date(log.time).toLocaleTimeString()}] ${log.text}`).join('\n') : '暂无日志。' }}</pre></div>
       </main>
     </div>
-    <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span><ShieldCheck :size="12" />数据仅保存在本机<span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
+    <footer class="statusbar"><span><span class="tiny-dot" :class="running ? 'live' : 'idle'" />{{ demo ? '演示模式' : running ? '抓包运行中' : transitioning ? captureLabel : state.status === 'error' ? '引擎异常' : '引擎待命' }}<span class="footer-divider">|</span><button @click="openModal('connect')">{{ captureDescription }}</button></span><span><button @click="showLogs = !showLogs"><Terminal :size="12" />日志</button><span class="footer-divider">|</span>{{ desktop?.runtime || '浏览器预览' }} · v{{ version }}</span></footer>
     <div v-if="toast" class="toast" role="status"><Check :size="16" /><span>{{ toast }}</span><button title="关闭提示" @click="toast = ''"><X :size="14" /></button></div>
     <div v-if="modal" class="modal-backdrop" @mousedown.self="modal = null"><section class="modal" :class="{ 'debug-modal': ['tools', 'editor', 'compare', 'jobs'].includes(modal) }" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-heading"><div class="modal-icon"><Settings2 v-if="modal === 'settings' || modal === 'tools'" :size="22" /><ShieldCheck v-else :size="22" /></div><button class="icon-button" title="关闭" @click="modal = null"><X :size="19" /></button></div><h2 id="modal-title">{{ ({ settings: '代理设置', certificate: 'HTTPS 证书', connect: '连接你的应用', tools: '调试规则', editor: '请求编辑', jobs: '重放任务', compare: '请求对比', curl: '导入 cURL' })[modal] }}</h2>

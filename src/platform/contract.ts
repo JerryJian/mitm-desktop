@@ -9,6 +9,7 @@ export interface DesktopAPI {
   runtime: 'electron' | 'tauri'
   snapshot(): Promise<{ state: ProxyState; flows: Flow[]; logs: Log[]; jobs?: ReplayJob[] }>
   control(command: ControlCommand): Promise<ControlResult>
+  replay(command: Extract<ControlCommand, { action: 'replay' }>): Promise<ControlResult>
   tools(): Promise<ToolConfig>
   saveTools(tools: ToolConfig): Promise<ToolConfig>
   pickLocalFile(): Promise<string | null>
